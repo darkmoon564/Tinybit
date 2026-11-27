@@ -1,0 +1,19 @@
+{
+  "experiment": "C5b_k18_x0.0",
+  "base_checkpoint": "qwen2.5-0.5b-littlebit2-0.5bpw.pt",
+  "base_checkpoint_sha256": "119bcdacfe91d3579f1e46b0515e94e2c5f837869f4b9dd99d2b2d084926f5e8",
+  "operation": "scale_latent_vector",
+  "targets": [
+    {
+      "module": "model.layers.1.self_attn.k_proj",
+      "parameter": "l"
+    },
+    {
+      "module": "model.layers.8.self_attn.k_proj",
+      "parameter": "l"
+    }
+  ],
+  "factor": 0.0,
+  "training_steps": 0,
+  "optimizer": null
+}

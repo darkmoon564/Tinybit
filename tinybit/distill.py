@@ -174,10 +174,11 @@ class QATDistillationTrainer:
         )
 
     def _forward_model(self, model: nn.Module, batch: Dict[str, torch.Tensor]) -> torch.Tensor:
-        input_ids = batch["input_ids"].to(self.device)
+        model_device = next(model.parameters()).device
+        input_ids = batch["input_ids"].to(model_device)
         attention_mask = batch.get("attention_mask")
         if attention_mask is not None:
-            attention_mask = attention_mask.to(self.device)
+            attention_mask = attention_mask.to(model_device)
             try:
                 out = model(input_ids=input_ids, attention_mask=attention_mask)
             except TypeError:
@@ -211,7 +212,7 @@ class QATDistillationTrainer:
                 teacher_logits = None
                 if self.teacher is not None:
                     with torch.no_grad():
-                        teacher_logits = self._forward_model(self.teacher, batch)
+                        teacher_logits = self._forward_model(self.teacher, batch).to(student_logits.device)
 
                 loss, metrics = distillation_loss(
                     student_logits=student_logits,

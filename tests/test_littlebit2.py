@@ -188,6 +188,37 @@ class TestLittleBit2(unittest.TestCase):
         mem = model_memory_report(student)
         self.assertGreater(mem["total_packed_mb"], 0.0)
 
+        # Verify bit-exact packed state_dict round-trip into a fresh skeleton
+        from tinybit import (
+            edit_latent_scales,
+            flip_packed_bits,
+            inspect_layer_scales,
+            load_packed_littlebit_state_dict,
+            profile_activations,
+            repetition_score,
+        )
+
+        fresh = TinyCausalLM(vocab_size=64, d_model=64, d_ff=128)
+        n_restored = load_packed_littlebit_state_dict(fresh, student.state_dict())
+        self.assertEqual(n_restored, 4)
+
+        sample = torch.randint(0, 64, (2, 12))
+        student.eval()
+        fresh.eval()
+        with torch.no_grad():
+            self.assertTrue(torch.allclose(student(sample), fresh(sample), atol=1e-5))
+
+        # Verify surgeon inspection + surgical latent edit + bit flip
+        scale_rows = inspect_layer_scales(fresh)
+        self.assertEqual(len(scale_rows), 4)
+        act_rows = profile_activations(fresh, sample)
+        self.assertEqual(len(act_rows), 4)
+
+        target_layer = scale_rows[0]["name"]
+        edit_latent_scales(fresh, target_layer, [0], multiplier=0.0)
+        flip_packed_bits(fresh, target_layer, factor="u", coords=[(0, 0)])
+        self.assertGreater(repetition_score([1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4], ngram=4), 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()

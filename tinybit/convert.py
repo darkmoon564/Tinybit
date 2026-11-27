@@ -196,6 +196,53 @@ def pack_model(model: nn.Module, scale_dtype: torch.dtype = torch.float16) -> in
     return count
 
 
+@torch.no_grad()
+def load_packed_littlebit_state_dict(
+    model: nn.Module,
+    state_dict: Dict[str, torch.Tensor],
+    strict: bool = True,
+) -> int:
+    """Replace nn.Linear modules in `model` with packed LittleBitLinear shells
+    inferred from `state_dict` and load all packed weights + scales.
+
+    Works on an uninitialized model skeleton (e.g., `AutoModelForCausalLM.from_config`)
+    so no dense pretrained weights or SVD/ITQ recomputation are needed.
+
+    Returns the number of LittleBitLinear layers restored.
+    """
+    # Find all layer prefixes that have packed LittleBit buffers in state_dict
+    packed_prefixes = sorted(
+        k[: -len(".u_packed")]
+        for k in state_dict.keys()
+        if k.endswith(".u_packed")
+    )
+
+    for prefix in packed_prefixes:
+        h_t = state_dict[f"{prefix}.h"]
+        g_t = state_dict[f"{prefix}.g"]
+        l_t = state_dict[f"{prefix}.l"]
+        has_bias = f"{prefix}.bias" in state_dict
+
+        out_f = int(h_t.shape[0])
+        in_f = int(g_t.shape[0])
+        rank = int(l_t.shape[0])
+        scale_dtype = h_t.dtype
+
+        lb = LittleBitLinear(
+            in_features=in_f,
+            out_features=out_f,
+            rank=rank,
+            bias=has_bias,
+            dtype=scale_dtype,
+        )
+        # Switch immediately to packed layout so buffer/param keys match state_dict
+        lb.pack(scale_dtype=scale_dtype)
+        _set_module_by_name(model, prefix, lb)
+
+    model.load_state_dict(state_dict, strict=strict)
+    return len(packed_prefixes)
+
+
 def model_memory_report(model: nn.Module) -> Dict[str, float]:
     """Compute actual serialized memory footprint (MB) of a model containing LittleBitLinear."""
     lb_bytes = 0

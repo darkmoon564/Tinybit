@@ -18,10 +18,21 @@ from .convert import (
     CompressionReport,
     LayerStats,
     convert_model_to_littlebit,
+    load_packed_littlebit_state_dict,
     model_memory_report,
+    pack_model,
     suggest_mixed_bpw,
 )
 from .distill import DistillationConfig, QATDistillationTrainer, distillation_loss
+from .surgeon import (
+    clamp_scale_outliers,
+    edit_latent_scales,
+    flip_packed_bits,
+    inspect_layer_scales,
+    load_packed_hf_model,
+    profile_activations,
+    repetition_score,
+)
 
 __all__ = [
     "SmoothSign",

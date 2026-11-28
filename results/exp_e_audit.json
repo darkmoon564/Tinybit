@@ -1,0 +1,199 @@
+{
+  "checkpoint": "/kaggle/input/models/ashitvijay/fineweb/transformers/default/1/qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+  "checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+  "fw_test_sha256": "3fe770875697f92ddb50487a60c5b72e140796298c10b6d1a828973e0dea9505",
+  "wt_test_sha256": "5d9d7a643f04937b620d96a1dcb9fa1ea66b6866168cec695174363912122097",
+  "agent_patch": {
+    "experiment": "ExpE_Blind_L23_down_proj_x0.85",
+    "base_checkpoint": "qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+    "base_checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+    "rationale": "layers.23.mlp.down_proj has a 97.5x peak-to-mean activation spike (max=96.50, mean=0.99) directly before lm_head; gentle 0.85 damping calibrates final residual variance.",
+    "expected_side_effects": "Slight softening of final logits; possible minor Top-1 sensitivity.",
+    "operation": "scale_latent_vector",
+    "targets": [
+      {
+        "module": "model.layers.23.mlp.down_proj",
+        "parameter": "l"
+      }
+    ],
+    "factor": 0.85,
+    "training_steps": 0,
+    "optimizer": null
+  },
+  "matched_random_patch": {
+    "experiment": "NormMatchedRandom",
+    "base_checkpoint": "qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+    "base_checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+    "operation": "scale_latent_vector",
+    "targets": [
+      {
+        "module": "model.layers.2.mlp.gate_proj",
+        "parameter": "l"
+      }
+    ],
+    "factor": 0.9020059908364034,
+    "training_steps": 0,
+    "optimizer": null
+  },
+  "random_search_best_patch": {
+    "experiment": "RandomSearch_trial4",
+    "base_checkpoint": "qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+    "base_checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+    "operation": "scale_latent_vector",
+    "targets": [
+      {
+        "module": "model.layers.4.self_attn.q_proj",
+        "parameter": "l"
+      }
+    ],
+    "factor": 0.7,
+    "training_steps": 0,
+    "optimizer": null
+  },
+  "results": [
+    {
+      "name": "Baseline",
+      "dw": 0.0,
+      "fw_ppl": 93.09780643765427,
+      "fw_dppl": 0.0,
+      "fw_top1": 0.2549019607843137,
+      "fw_ci95": [
+        0.0,
+        0.0
+      ],
+      "fw_p_raw": 1.0,
+      "fw_impr": 0,
+      "wt_ppl": 281.10259467721966,
+      "wt_dppl": 0.0,
+      "wt_top1": 0.18927696078431372,
+      "wt_ci95": [
+        0.0,
+        0.0
+      ],
+      "wt_p_raw": 1.0,
+      "wt_impr": 0,
+      "fw_p_holm": 1.0,
+      "wt_p_holm": 1.0
+    },
+    {
+      "name": "Agent_Blind_Patch",
+      "dw": 3.900006729511422,
+      "fw_ppl": 95.82123127079763,
+      "fw_dppl": 2.723424833143355,
+      "fw_top1": 0.2557598039215686,
+      "fw_ci95": [
+        2.2282675202825715,
+        3.4011814858499605
+      ],
+      "fw_p_raw": 0.0,
+      "fw_impr": 0,
+      "wt_ppl": 287.08861442301264,
+      "wt_dppl": 5.986019745792987,
+      "wt_top1": 0.18854166666666666,
+      "wt_ci95": [
+        4.877705969008588,
+        7.237709558916038
+      ],
+      "wt_p_raw": 0.0,
+      "wt_impr": 1,
+      "fw_p_holm": 0.0,
+      "wt_p_holm": 0.0
+    },
+    {
+      "name": "Manual_K8_x0.3",
+      "dw": 6.413817165203738,
+      "fw_ppl": 93.28248003633003,
+      "fw_dppl": 0.18467359867575794,
+      "fw_top1": 0.254656862745098,
+      "fw_ci95": [
+        0.09428803158638743,
+        0.2767682613550022
+      ],
+      "fw_p_raw": 0.0,
+      "fw_impr": 22,
+      "wt_ppl": 281.08324309778226,
+      "wt_dppl": -0.01935157943739796,
+      "wt_top1": 0.18995098039215685,
+      "wt_ci95": [
+        -0.49356030221201763,
+        0.4276057455194291
+      ],
+      "wt_p_raw": 0.94,
+      "wt_impr": 30,
+      "fw_p_holm": 0.0,
+      "wt_p_holm": 0.94
+    },
+    {
+      "name": "Manual_K15_x0.3",
+      "dw": 3.9043628253872136,
+      "fw_ppl": 93.50094134097075,
+      "fw_dppl": 0.4031349033164844,
+      "fw_top1": 0.2551470588235294,
+      "fw_ci95": [
+        0.2128766458436786,
+        0.6243007499745801
+      ],
+      "fw_p_raw": 0.0,
+      "fw_impr": 16,
+      "wt_ppl": 283.53471263338605,
+      "wt_dppl": 2.432117956166394,
+      "wt_top1": 0.18854166666666666,
+      "wt_ci95": [
+        1.7121245023533334,
+        3.293382826659183
+      ],
+      "wt_p_raw": 0.0,
+      "wt_impr": 12,
+      "fw_p_holm": 0.0,
+      "wt_p_holm": 0.0
+    },
+    {
+      "name": "NormMatched_Random",
+      "dw": 3.8998559729562126,
+      "fw_ppl": 93.0991476228819,
+      "fw_dppl": 0.0013411852276306035,
+      "fw_top1": 0.25477941176470587,
+      "fw_ci95": [
+        -0.06922404818442374,
+        0.06898982036489087
+      ],
+      "fw_p_raw": 0.994,
+      "fw_impr": 31,
+      "wt_ppl": 279.8010144303547,
+      "wt_dppl": -1.301580246864944,
+      "wt_top1": 0.18927696078431372,
+      "wt_ci95": [
+        -1.6690546953500984,
+        -0.9743923866982414
+      ],
+      "wt_p_raw": 0.0,
+      "wt_impr": 56,
+      "fw_p_holm": 0.994,
+      "wt_p_holm": 0.0
+    },
+    {
+      "name": "RandomSearch_Best5",
+      "dw": 6.856846927887516,
+      "fw_ppl": 93.0434910988656,
+      "fw_dppl": -0.05431533878866901,
+      "fw_top1": 0.2542892156862745,
+      "fw_ci95": [
+        -0.12902437258698285,
+        0.01472184732708115
+      ],
+      "fw_p_raw": 0.132,
+      "fw_impr": 39,
+      "wt_ppl": 280.7900208270018,
+      "wt_dppl": -0.3125738502178592,
+      "wt_top1": 0.18872549019607843,
+      "wt_ci95": [
+        -0.5309627076271113,
+        -0.09303470518125323
+      ],
+      "wt_p_raw": 0.009,
+      "wt_impr": 36,
+      "fw_p_holm": 0.264,
+      "wt_p_holm": 0.018
+    }
+  ]
+}

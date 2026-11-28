@@ -114,6 +114,22 @@ On 24 held-out passages across Science, General, Math, and Code (`Baseline PPL =
 | `0.5 BPW` (FW-1000) | 216.62 | `-1.62` (`-0.21%`) | 46/64 | `-2.66` | `-4.07` |
 | `0.5 BPW` (WT2-200) | 218.38 | `-0.67` (`-0.36%`) | 55/64 | — | `+4.11` |
 
+### 4.6 Experiment E: Blind Weight-Space Repair Audit (`1.0-BPW` FW-1000, Locked 16K Test Sets)
+- **Checkpoint SHA-256:** `607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad`
+- **Locked Test Token Hashes:** FineWeb-Edu (`skip=50,000`) `3fe770875697...` | WikiText-2 `5d9d7a643f04...`
+- **Protocol:** Agent received only a 16-chunk calibration packet (`Cal PPL = 81.98`) with zero access to locked test sets, froze a declarative patch (`L23.mlp.down_proj × 0.85` based on its 97.5× peak-to-mean activation spike), and was audited with Holm-Bonferroni correction against manual, norm-matched random, and 5-trial random-search baselines.
+
+| Condition | Target | `\|\|ΔW\|\|_F` | **FW PPL** | **FW ΔPPL** | **FW `p_holm`** | **FW Impr** | **WT2 PPL** | **WT2 ΔPPL** | **WT2 `p_holm`** | **WT2 Impr** |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline | None | 0.00 | 93.10 | +0.00 | — | — | 281.10 | +0.00 | — | — |
+| Agent Blind Patch | `L23.mlp.down_proj × 0.85` | 3.90 | 95.82 | +2.72 | 0.000 | 0/64 | 287.09 | +5.99 | 0.000 | 1/64 |
+| `Manual_K8_x0.3` | `L8.self_attn.k_proj × 0.3` | 6.41 | 93.28 | +0.18 | 0.000 | 22/64 | 281.08 | -0.02 | 0.940 | 30/64 |
+| `Manual_K15_x0.3` | `L15.self_attn.k_proj × 0.3` | 3.90 | 93.50 | +0.40 | 0.000 | 16/64 | 283.53 | +2.43 | 0.000 | 12/64 |
+| **`NormMatched_Random`** | `L2.mlp.gate_proj × 0.902` | **3.90** | **93.10** | **+0.00** | 0.994 | 31/64 | **279.80** | **`-1.30`** | **0.000** | **56/64** |
+| **`RandomSearch_Best5`** | `L4.self_attn.q_proj × 0.7` | 6.86 | **93.04** | **`-0.05`** | 0.264 | **39/64** | **280.79** | **`-0.31`** | **0.018** | **36/64** |
+
+**Takeaway:** A zero-feedback blind patch based purely on static activation spikes failed (`+2.72` FW, `+5.99` WT2), while both `RandomSearch_Best5` (using 16-chunk calibration feedback) and `NormMatched_Random` outperformed it and outperformed prior `0.5-BPW` manual patches (`K8`, `K15`). This independently confirms the *Self-WSP* (Ling et al., Nov 2026) finding that random/search baselines are essential controls and that iterative forward-pass feedback is necessary for reliable weight-space discovery.
+
 ---
 
 ## 5. Reproducibility & Repository Map

@@ -140,7 +140,17 @@ To test whether targeted individual latent-subspace edits (`ablate_latent_indice
 | **`Random_Subspace_Best5`** | `K=80 × 0.3` (distributed across 24 blocks) | **6.40** | **0.561** | **0.439** | **92.98** | **`-0.12`** | 0.052 | 281.46 | +0.36 |
 | **`Random_Layer_Best5`** | `L6.mlp.down_proj × 0.85` | **4.38** | **0.522** | **0.478** | **93.06** | **`-0.04`** | 0.160 | **280.95** | **`-0.15`** |
 
-**Conclusion:** Even with matched 5-trial calibration feedback and contrastive logit attribution, concentrated latent ablation (`L16.o_proj` + `L23.down_proj`) lost to **both** matched-budget random baselines on every locked held-out metric (`Rep3`, `Dist3`, `FW PPL`, `WT2 PPL`). In heavily compressed (`0.5–1.0 BPW`) binary-factorized models, repetition loops stem from **distributed quantization degradation** rather than a single localized defective circuit — establishing a clear boundary condition on when gradient-free weight-space programming succeeds versus when simple random calibration search or additional QAT/rank is required.
+**Conclusion:** Even with matched 5-trial calibration feedback and contrastive logit attribution, concentrated latent ablation (`L16.o_proj` + `L23.down_proj`) lost to **both** matched-budget random baselines on every locked held-out metric (`Rep3`, `Dist3`, `FW PPL`, `WT2 PPL`).
+
+### 4.8 Experiment G: 10-Seed Random-Search Distribution & Compute Audit (`1.0-BPW` FW-1000)
+Repeating both 5-trial random baselines across **10 independent seeds** (`~107s` GPU wall-clock per seed on a single T4) on the exact same calibration and locked held-out test sets confirmed this was not a single-seed fluke:
+
+| Method (10 Seeds, Best-of-5) | Unseen Rep3 ↓ | Locked FW ΔPPL | Locked WT2 ΔPPL | Beat Baseline Rep3 | Beat Contrastive (FW & WT2) | Beat Contrastive ALL-3 |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 0.600 | +0.000 | +0.000 | — | — | — |
+| Contrastive Subspace (6 attr + 5 trials) | 0.608 | +0.494 | +1.657 | 0/1 | — | — |
+| **`Random_Layer_Best5` (10 seeds)** | **0.581 ± 0.021** | **+0.003 ± 0.046** | **-0.008 ± 0.366** | **8/10 (80%)** | **10/10 (100%)** | **8/10 (80%)** |
+| **`Random_Subspace_Best5` (10 seeds)** | **0.568 ± 0.023** | **+0.024 ± 0.117** | **+0.296 ± 0.534** | **9/10 (90%)** | **10/10 (100%)** | **9/10 (90%)** |
 
 ---
 

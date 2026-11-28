@@ -28,7 +28,7 @@
 \maketitle
 
 \begin{abstract}
-Recent work on \emph{weight-space programming} (WSP) demonstrates that language models can inspect dense neural networks and patch raw weights without gradient descent. Meanwhile, sub-1-bit compression frameworks such as \emph{LittleBit-2} compress transformer linear projections by $16\times$--$32\times$ using binary low-rank latent factorization and internal latent rotation. In this paper, we ask whether targeted, gradient-free weight-space edits transfer from dense models to heavily compressed binary-factorized transformers. We implement LittleBit-2 from scratch on \texttt{Qwen2.5-0.5B}—compressing all 168 linear projections (358M weights across 24 blocks) from 682.55\,MiB to 21.36\,MiB at 0.5\,BPW ($32.0\times$ projection compression; $3.35\times$ total checkpoint compression with 259.74\,MiB FP16 embeddings) and 42.68\,MiB at 1.0\,BPW ($16.0\times$ projection; $3.11\times$ total)—recover language modeling via frozen \texttt{Qwen2.5-3B} teacher distillation, and conduct seven controlled weight-space audits (Experiments~C, C2, C3, C4, D, E, and F) using immutable checkpoints, declarative SHA-256 patches, paired bootstrap confidence intervals, and Holm--Bonferroni correction. Our audits establish four observations: (1)~a $Q/K$ compensation sanity check confirms that scalar $k_{\text{proj}}$ damping acts mathematically through attention-logit scaling ($\Delta\text{PPL} \approx 0.00$ when compensated); (2)~sensitivity to $k_{\text{proj}}$ damping depends on compression rate, shifting from harmful in Dense FP16 ($+0.25$ WT2 PPL) to neutral at 1.0\,BPW ($-0.08$) and beneficial at 0.5\,BPW ($-0.67$ to $-1.62$); (3)~static activation spikes do not reliably identify the best repair locations; and (4)~on locked held-out evaluations of a 1.0\,BPW model, \emph{both} a zero-feedback blind LLM patch targeting an activation spike (Experiment~E: $+2.72$ FineWeb PPL) and a deterministic contrastive logit-attribution subspace heuristic (Experiment~F: $+0.49$ FineWeb PPL, $0.608$ unseen 3-gram repetition) lose on every metric to simple 5-trial random-search baselines ($-0.04$ to $-0.12$ FineWeb PPL, $0.522$--$0.561$ unseen repetition). Our experiments suggest that activation-guided and attribution-guided weight-space interventions effective in dense networks do not reliably outperform simple random-search baselines in heavily compressed binary-factorized transformers.
+Recent work on \emph{weight-space programming} (WSP) demonstrates that language models can inspect dense neural networks and patch raw weights without gradient descent. Meanwhile, sub-1-bit compression frameworks such as \emph{LittleBit-2} compress transformer linear projections by $16\times$--$32\times$ using binary low-rank latent factorization and internal latent rotation. In this paper, we ask whether targeted, gradient-free weight-space edits transfer from dense models to heavily compressed binary-factorized transformers. We implement LittleBit-2 from scratch on \texttt{Qwen2.5-0.5B}—compressing all 168 linear projections (358M weights across 24 blocks) from 682.55\,MiB to 21.36\,MiB at 0.5\,BPW ($32.0\times$ projection compression; $3.35\times$ total checkpoint compression with 259.74\,MiB FP16 embeddings) and 42.68\,MiB at 1.0\,BPW ($16.0\times$ projection; $3.11\times$ total)—recover language modeling via frozen \texttt{Qwen2.5-3B} teacher distillation, and conduct eight controlled weight-space audits (Experiments~C, C2, C3, C4, D, E, F, and G) using immutable checkpoints, declarative SHA-256 patches, paired bootstrap confidence intervals, and Holm--Bonferroni correction. Our audits establish four observations: (1)~a $Q/K$ compensation sanity check confirms that scalar $k_{\text{proj}}$ damping acts mathematically through attention-logit scaling ($\Delta\text{PPL} \approx 0.00$ when compensated); (2)~sensitivity to $k_{\text{proj}}$ damping depends on compression rate, shifting from harmful in Dense FP16 ($+0.25$ WT2 PPL) to neutral at 1.0\,BPW ($-0.08$) and beneficial at 0.5\,BPW ($-0.67$ to $-1.62$); (3)~static activation spikes do not reliably identify the best repair locations; and (4)~on locked held-out evaluations of a 1.0\,BPW model, \emph{both} a zero-feedback blind LLM patch targeting an activation spike (Experiment~E: $+2.72$ FineWeb PPL) and a deterministic contrastive logit-attribution subspace heuristic (Experiment~F: $+0.49$ FineWeb PPL, $0.608$ unseen 3-gram repetition) lose across 10 independent random-search seeds (Experiment~G): 10/10 seeds of both random layer and random subspace search beat contrastive ablation on both FineWeb and WikiText-2 PPL, with 9/10 random-subspace seeds ($0.568 \pm 0.023$ unseen repetition) and 8/10 random-layer seeds ($0.581 \pm 0.021$) beating it on \emph{all three} locked metrics simultaneously at lower GPU cost. Our experiments suggest that activation-guided and attribution-guided weight-space interventions effective in dense networks do not reliably outperform simple random-search baselines in heavily compressed binary-factorized transformers.
 \end{abstract}
 
 \section{Introduction}
@@ -191,31 +191,34 @@ Experiment~F tested a \emph{deterministic algorithmic heuristic} (not an autonom
 
 \begin{table}[t]
 \centering
-\caption{Experiment~F: 5-trial calibration selection audited on 12 unseen prompts (\texttt{Rep3} $\downarrow$, \texttt{Dist3} $\uparrow$) and locked 16K FW/WT2.}
+\caption{Experiments~F \& G: Contrastive Subspace vs.\ 10-seed distributions (mean $\pm$ std) of 5-trial random search on 12 unseen prompts and locked 16K FW/WT2 ($\approx$107\,s per seed on T4).}
 \label{tab:expf}
 \small
-\begin{tabular}{@{}lrrrrr@{}}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-Method (Best-of-5) & $\|\Delta W\|_F$ & Rep3 & Dist3 & FW $\Delta$ & WT2 $\Delta$ \\
+Method (Best-of-5) & Rep3 $\downarrow$ & FW $\Delta$PPL & WT2 $\Delta$PPL & Beat Con. \\
 \midrule
-Baseline & 0.00 & 0.600 & 0.400 & $+$0.00 & $+$0.00 \\
-Contrastive Subspace & 6.37 & 0.608 & 0.392 & $+$0.49 & $+$1.66 \\
-\texttt{Random\_Subspace} & 6.40 & 0.561 & 0.439 & \textbf{$-$0.12} & $+$0.36 \\
-\texttt{Random\_Layer} & 4.38 & \textbf{0.522} & \textbf{0.478} & $-$0.04 & \textbf{$-$0.15} \\
+Baseline & 0.600 & $+$0.000 & $+$0.000 & --- \\
+Contrastive Subspace & 0.608 & $+$0.494 & $+$1.657 & --- \\
+\texttt{Rand\_Layer} (10s) & 0.581$\pm$.021 & $+$0.003$\pm$.046 & \textbf{$-$0.008$\pm$.366} & 8/10 all-3 \\
+\texttt{Rand\_Subsp.} (10s) & \textbf{0.568$\pm$.023} & $+$0.024$\pm$.117 & $+$0.296$\pm$.534 & \textbf{9/10 all-3} \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\paragraph{Experiment G (10-Seed Random-Search Distribution and Compute Audit).}
+To rule out a lucky single-seed random-search outcome, Experiment~G repeated both 5-trial random baselines across 10 independent seeds (\texttt{seeds 1--10}, $\approx 107$\,s GPU wall-clock per seed on a single T4) on the exact same calibration and locked held-out test sets. As summarized in Table~\ref{tab:expf}, 10/10 seeds (100\%) of both \texttt{Random\_Layer} and \texttt{Random\_Subspace} beat Contrastive Subspace on \emph{both} FineWeb and WikiText-2 PPL. On all three locked metrics simultaneously (\texttt{Rep3}, FineWeb PPL, and WikiText-2 PPL), 9/10 \texttt{Random\_Subspace} seeds (range $[0.533, 0.617]$, median FW $\Delta = -0.015$) and 8/10 \texttt{Random\_Layer} seeds (range $[0.553, 0.617]$) outperformed Contrastive Subspace, while 9/10 and 8/10 seeds respectively reduced unseen repetition relative to the unmodified baseline.
 
 \section{Discussion and Limitations}
 
 Our experiments suggest that activation-guided and contrastive-attribution-based weight-space interventions do not reliably outperform simple random-search baselines in the evaluated 0.5--1.0\,BPW factorized transformers. These findings indicate that intervention strategies effective in dense pretrained networks~\cite{takehi2026sparks} may not transfer directly to heavily compressed models, and reinforce the methodological warning of Ling et al.~\cite{ling2026selfwsp} that strong, budget-matched random baselines are essential when evaluating weight-space edits.
 
 \paragraph{Limitations.}
-This study evaluates a single 0.5B architecture (\texttt{Qwen2.5-0.5B}), a single QAT seed per bitrate, moderate QAT token budgets (4.1M tokens), and single-seed 5-trial random search. Establishing broader generality will require multiple independent QAT seeds, a second transformer architecture, multi-seed distributions of random-search performance at matched FLOPs, and document-clustered bootstrap resampling.
+This study evaluates a single 0.5B architecture (\texttt{Qwen2.5-0.5B}), a single QAT seed per bitrate, and moderate QAT token budgets (4.1M tokens). Establishing broader generality will require multiple independent QAT seeds, a second transformer architecture, and document-clustered bootstrap resampling.
 
 \section{Conclusion}
 
-We presented a from-scratch LittleBit-2 compression and teacher-distillation pipeline alongside seven controlled, reproducible audits of gradient-free weight-space edits. While we observed preliminary evidence of compression-dependent sensitivity to attention-temperature scaling, both zero-feedback activation-spike selection and contrastive logit-attribution subspace ablation underperformed simple random-search baselines on locked held-out evaluations. All code, unit tests, SHA-256 declarative patches, and audit JSONs are publicly available at \url{https://github.com/darkmoon564/Tinybit}.
+We presented a from-scratch LittleBit-2 compression and teacher-distillation pipeline alongside eight controlled, reproducible audits of gradient-free weight-space edits. While we observed preliminary evidence of compression-dependent sensitivity to attention-temperature scaling, both zero-feedback activation-spike selection and contrastive logit-attribution subspace ablation underperformed 10-seed random-search baselines on locked held-out evaluations. All code, unit tests, SHA-256 declarative patches, and audit JSONs are publicly available at \url{https://github.com/darkmoon564/Tinybit}.
 
 \bibliographystyle{plain}
 \bibliography{references}

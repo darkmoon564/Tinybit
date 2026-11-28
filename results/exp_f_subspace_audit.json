@@ -1,0 +1,649 @@
+{
+  "checkpoint": "/kaggle/input/models/ashitvijay/fineweb/transformers/default/1/qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+  "checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+  "fw_test_sha256": "3fe770875697f92ddb50487a60c5b72e140796298c10b6d1a828973e0dea9505",
+  "wt_test_sha256": "5d9d7a643f04937b620d96a1dcb9fa1ea66b6866168cec695174363912122097",
+  "best_contrastive_patch": {
+    "experiment": "Contrastive_K40_x0.0",
+    "base_checkpoint": "qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+    "base_checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+    "rationale": "Damp top-40 contrastive loop-reinforcing latents by 0.0.",
+    "operation": "ablate_latent_indices",
+    "targets": [
+      {
+        "module": "model.layers.16.self_attn.o_proj",
+        "indices": [
+          33,
+          35,
+          46,
+          70,
+          86,
+          92,
+          96,
+          132,
+          179,
+          186,
+          216,
+          283,
+          299,
+          335,
+          355,
+          375,
+          399,
+          406
+        ],
+        "factor": 0.0
+      },
+      {
+        "module": "model.layers.20.self_attn.o_proj",
+        "indices": [
+          205
+        ],
+        "factor": 0.0
+      },
+      {
+        "module": "model.layers.21.self_attn.o_proj",
+        "indices": [
+          201
+        ],
+        "factor": 0.0
+      },
+      {
+        "module": "model.layers.22.self_attn.o_proj",
+        "indices": [
+          347
+        ],
+        "factor": 0.0
+      },
+      {
+        "module": "model.layers.23.mlp.down_proj",
+        "indices": [
+          72,
+          75,
+          159,
+          211,
+          303,
+          349,
+          393,
+          402,
+          416,
+          427,
+          463,
+          507,
+          514,
+          529,
+          598,
+          644,
+          673,
+          678,
+          709
+        ],
+        "factor": 0.0
+      }
+    ],
+    "factor": 0.0,
+    "training_steps": 0,
+    "optimizer": null
+  },
+  "best_random_subspace_patch": {
+    "experiment": "RandSubspace_3_K80_x0.3",
+    "base_checkpoint": "qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+    "base_checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+    "rationale": "Random latent subset control.",
+    "operation": "ablate_latent_indices",
+    "targets": [
+      {
+        "module": "model.layers.0.mlp.down_proj",
+        "indices": [
+          53,
+          214,
+          609
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.1.mlp.down_proj",
+        "indices": [
+          44,
+          427,
+          536,
+          726
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.1.self_attn.o_proj",
+        "indices": [
+          38
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.10.mlp.down_proj",
+        "indices": [
+          412
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.10.self_attn.o_proj",
+        "indices": [
+          64,
+          71
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.11.mlp.down_proj",
+        "indices": [
+          350,
+          718
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.11.self_attn.o_proj",
+        "indices": [
+          75,
+          290
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.12.mlp.down_proj",
+        "indices": [
+          234,
+          268,
+          368,
+          376,
+          729
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.12.self_attn.o_proj",
+        "indices": [
+          314
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.13.mlp.down_proj",
+        "indices": [
+          82,
+          363,
+          495,
+          514
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.13.self_attn.o_proj",
+        "indices": [
+          348
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.14.mlp.down_proj",
+        "indices": [
+          5,
+          554,
+          684
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.14.self_attn.o_proj",
+        "indices": [
+          234,
+          427
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.15.mlp.down_proj",
+        "indices": [
+          123,
+          311
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.16.mlp.down_proj",
+        "indices": [
+          73
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.16.self_attn.o_proj",
+        "indices": [
+          92
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.17.mlp.down_proj",
+        "indices": [
+          249,
+          449,
+          588
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.18.mlp.down_proj",
+        "indices": [
+          84,
+          705
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.18.self_attn.o_proj",
+        "indices": [
+          240
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.19.mlp.down_proj",
+        "indices": [
+          272,
+          354
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.2.mlp.down_proj",
+        "indices": [
+          57,
+          288,
+          632
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.2.self_attn.o_proj",
+        "indices": [
+          64,
+          65,
+          374
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.20.mlp.down_proj",
+        "indices": [
+          54,
+          296
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.20.self_attn.o_proj",
+        "indices": [
+          28
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.21.mlp.down_proj",
+        "indices": [
+          21,
+          264,
+          601
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.21.self_attn.o_proj",
+        "indices": [
+          131
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.22.mlp.down_proj",
+        "indices": [
+          95,
+          398
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.22.self_attn.o_proj",
+        "indices": [
+          29,
+          395
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.23.mlp.down_proj",
+        "indices": [
+          77,
+          661,
+          683
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.3.mlp.down_proj",
+        "indices": [
+          371,
+          502
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.3.self_attn.o_proj",
+        "indices": [
+          114
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.4.mlp.down_proj",
+        "indices": [
+          434
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.4.self_attn.o_proj",
+        "indices": [
+          64
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.5.mlp.down_proj",
+        "indices": [
+          640
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.5.self_attn.o_proj",
+        "indices": [
+          279
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.6.mlp.down_proj",
+        "indices": [
+          124,
+          242
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.6.self_attn.o_proj",
+        "indices": [
+          4,
+          392
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.7.mlp.down_proj",
+        "indices": [
+          175
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.8.mlp.down_proj",
+        "indices": [
+          144,
+          377,
+          500
+        ],
+        "factor": 0.3
+      },
+      {
+        "module": "model.layers.9.self_attn.o_proj",
+        "indices": [
+          221,
+          327
+        ],
+        "factor": 0.3
+      }
+    ],
+    "factor": 0.3,
+    "training_steps": 0,
+    "optimizer": null
+  },
+  "best_random_layer_patch": {
+    "experiment": "RandLayer_1",
+    "base_checkpoint": "qwen2.5-0.5b-littlebit2-1.0bpw-fineweb-1000steps.pt",
+    "base_checkpoint_sha256": "607f0ed8405247667170a83e7baeeabae778a099bbca192cf182b8f8b54aadad",
+    "operation": "scale_latent_vector",
+    "targets": [
+      {
+        "module": "model.layers.6.mlp.down_proj",
+        "parameter": "l"
+      }
+    ],
+    "factor": 0.85,
+    "training_steps": 0,
+    "optimizer": null
+  },
+  "audit_results": [
+    {
+      "method": "Baseline",
+      "patch_name": "None",
+      "dw": 0.0,
+      "test_rep3": 0.6,
+      "test_dist3": 0.39999999999999997,
+      "fw_ppl": 93.09780643765427,
+      "fw_dppl": 0.0,
+      "fw_top1": 0.2549019607843137,
+      "fw_ci95": [
+        0.0,
+        0.0
+      ],
+      "fw_p_raw": 1.0,
+      "fw_impr": 0,
+      "wt_ppl": 281.10259467721966,
+      "wt_dppl": 0.0,
+      "wt_top1": 0.18927696078431372,
+      "wt_ci95": [
+        0.0,
+        0.0
+      ],
+      "wt_p_raw": 1.0,
+      "wt_impr": 0,
+      "sample_outputs": [
+        {
+          "prompt": "The capital of Japan is",
+          "output": " the capital of the country. The capital of Japan is the capital of Japan, and the capital of Japan, Japan, Japan, Japan, Japan, Japan,",
+          "rep3": 0.43333333333333335,
+          "dist3": 0.5666666666666667
+        },
+        {
+          "prompt": "Question: What is 24 + 19?\nAnswer:",
+          "output": " What is the answer? What is the answer? What is the answer? What is the answer? What is the answer? What is the answer? What is",
+          "rep3": 0.8333333333333334,
+          "dist3": 0.16666666666666666
+        },
+        {
+          "prompt": "Photosynthesis is the process by which plants",
+          "output": " are produced by plants and plants. The process of the process is to produce plants that are produced by plants and plants. The process of the process is to produce",
+          "rep3": 0.43333333333333335,
+          "dist3": 0.5666666666666667
+        },
+        {
+          "prompt": "def is_prime(n):\n",
+          "output": "1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.",
+          "rep3": 0.9333333333333333,
+          "dist3": 0.06666666666666667
+        }
+      ],
+      "fw_p_holm": 1.0,
+      "wt_p_holm": 1.0
+    },
+    {
+      "method": "Contrastive_Subspace_Best5",
+      "patch_name": "Contrastive_K40_x0.0",
+      "dw": 6.366283553847911,
+      "test_rep3": 0.6083333333333333,
+      "test_dist3": 0.39166666666666666,
+      "fw_ppl": 93.59200773250782,
+      "fw_dppl": 0.49420129485355346,
+      "fw_top1": 0.2537377450980392,
+      "fw_ci95": [
+        0.29539901104135424,
+        0.7255506148664637
+      ],
+      "fw_p_raw": 0.0,
+      "fw_impr": 15,
+      "wt_ppl": 282.7594154515071,
+      "wt_dppl": 1.6568207742874392,
+      "wt_top1": 0.18786764705882353,
+      "wt_ci95": [
+        -0.22029701911984034,
+        3.6977481300878026
+      ],
+      "wt_p_raw": 0.087,
+      "wt_impr": 21,
+      "sample_outputs": [
+        {
+          "prompt": "The capital of Japan is",
+          "output": " the largest country in the world. The Japanese and Japanese are the largest and most populous in the world. The Japanese and Japanese are the largest and most populous in",
+          "rep3": 0.43333333333333335,
+          "dist3": 0.5666666666666667
+        },
+        {
+          "prompt": "Question: What is 24 + 19?\nAnswer:",
+          "output": " What is the answer? What is the answer? What is the answer? What is the answer? What is the answer? What is the answer? What is",
+          "rep3": 0.8333333333333334,
+          "dist3": 0.16666666666666666
+        },
+        {
+          "prompt": "Photosynthesis is the process by which plants",
+          "output": " are produced by plants and plants. The process is done by the plant's chemical reactions, and the process of the plant's production is done by the plant's",
+          "rep3": 0.16666666666666666,
+          "dist3": 0.8333333333333334
+        },
+        {
+          "prompt": "def is_prime(n):\n",
+          "output": "#1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1",
+          "rep3": 0.9,
+          "dist3": 0.1
+        }
+      ],
+      "fw_p_holm": 0.0,
+      "wt_p_holm": 0.261
+    },
+    {
+      "method": "Random_Subspace_Best5",
+      "patch_name": "RandSubspace_3_K80_x0.3",
+      "dw": 6.39726498157698,
+      "test_rep3": 0.5611111111111111,
+      "test_dist3": 0.4388888888888889,
+      "fw_ppl": 92.97591905309451,
+      "fw_dppl": -0.12188738455975567,
+      "fw_top1": 0.25533088235294116,
+      "fw_ci95": [
+        -0.23107040124405387,
+        -0.018750404261695053
+      ],
+      "fw_p_raw": 0.026,
+      "fw_impr": 35,
+      "wt_ppl": 281.45908351464436,
+      "wt_dppl": 0.35648883742470616,
+      "wt_top1": 0.18927696078431372,
+      "wt_ci95": [
+        -0.12529670789473357,
+        0.8910994725517867
+      ],
+      "wt_p_raw": 0.156,
+      "wt_impr": 27,
+      "sample_outputs": [
+        {
+          "prompt": "The capital of Japan is",
+          "output": " the capital of the country. The capital of Japan is the capital of Japan, and the capital of Japan, Japan, Japan, Japan, Japan, Japan,",
+          "rep3": 0.43333333333333335,
+          "dist3": 0.5666666666666667
+        },
+        {
+          "prompt": "Question: What is 24 + 19?\nAnswer:",
+          "output": " What is the answer? What is the answer? What is the answer? What is the answer? What is the answer? What is the answer? What is",
+          "rep3": 0.8333333333333334,
+          "dist3": 0.16666666666666666
+        },
+        {
+          "prompt": "Photosynthesis is the process by which plants",
+          "output": " are produced by plants and plants. The process of the process is to produce plants that are produced by plants and plants. The process of plant growth is the process",
+          "rep3": 0.26666666666666666,
+          "dist3": 0.7333333333333333
+        },
+        {
+          "prompt": "def is_prime(n):\n",
+          "output": "#1000000000000000000000000000000",
+          "rep3": 0.9,
+          "dist3": 0.1
+        }
+      ],
+      "fw_p_holm": 0.052,
+      "wt_p_holm": 0.261
+    },
+    {
+      "method": "Random_Layer_Best5",
+      "patch_name": "RandLayer_1",
+      "dw": 4.3766561370823664,
+      "test_rep3": 0.5222222222222223,
+      "test_dist3": 0.4777777777777778,
+      "fw_ppl": 93.05958521116582,
+      "fw_dppl": -0.038221226488445836,
+      "fw_top1": 0.25471813725490194,
+      "fw_ci95": [
+        -0.09206675800567155,
+        0.014257746329136012
+      ],
+      "fw_p_raw": 0.16,
+      "fw_impr": 35,
+      "wt_ppl": 280.9530855787517,
+      "wt_dppl": -0.14950909846794502,
+      "wt_top1": 0.18927696078431372,
+      "wt_ci95": [
+        -0.3308486644853019,
+        0.027548727567420883
+      ],
+      "wt_p_raw": 0.099,
+      "wt_impr": 30,
+      "sample_outputs": [
+        {
+          "prompt": "The capital of Japan is",
+          "output": " the capital of the country. The capital of Japan is the capital of Japan, and the capital of Japan, Japan, Japan, Japan, Japan, Japan,",
+          "rep3": 0.43333333333333335,
+          "dist3": 0.5666666666666667
+        },
+        {
+          "prompt": "Question: What is 24 + 19?\nAnswer:",
+          "output": " What is 24.50000000000000000000000000",
+          "rep3": 0.7333333333333333,
+          "dist3": 0.26666666666666666
+        },
+        {
+          "prompt": "Photosynthesis is the process by which plants",
+          "output": " are produced by plants and plants. The process of the process is to produce plants that are produced by plants and plants. The process of plant growth is the process",
+          "rep3": 0.26666666666666666,
+          "dist3": 0.7333333333333333
+        },
+        {
+          "prompt": "def is_prime(n):\n",
+          "output": "1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.",
+          "rep3": 0.9333333333333333,
+          "dist3": 0.06666666666666667
+        }
+      ],
+      "fw_p_holm": 0.16,
+      "wt_p_holm": 0.261
+    }
+  ]
+}

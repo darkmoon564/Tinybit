@@ -130,6 +130,18 @@ On 24 held-out passages across Science, General, Math, and Code (`Baseline PPL =
 
 **Takeaway:** A zero-feedback blind patch based purely on static activation spikes failed (`+2.72` FW, `+5.99` WT2), while both `RandomSearch_Best5` (using 16-chunk calibration feedback) and `NormMatched_Random` outperformed it and outperformed prior `0.5-BPW` manual patches (`K8`, `K15`). This independently confirms the *Self-WSP* (Ling et al., Nov 2026) finding that random/search baselines are essential controls and that iterative forward-pass feedback is necessary for reliable weight-space discovery.
 
+### 4.7 Experiment F: Matched-Budget (5-Trial) Contrastive Latent-Subspace Loop Surgery (`1.0-BPW` FW-1000)
+To test whether targeted individual latent-subspace edits (`ablate_latent_indices` on specific `l[k]` entries) with **matched 5-trial calibration feedback** beat random baselines on repetition loops and PPL, we scored all ~15,000 residual-writing latents (`mlp.down_proj`, `self_attn.o_proj`) by contrastive loop vs. non-loop logit attribution on 6 calibration prompts, selected the best of 5 trials per method under a shared calibration PPL guardrail, and audited on **12 completely unseen prompts + locked 16K FineWeb-Edu + locked 16K WikiText-2**:
+
+| Method (Matched 5-Trial Budget) | Winning Patch | `\|\|ΔW\|\|_F` | **Unseen Rep3 ↓** | **Unseen Dist3 ↑** | **FW PPL** | **FW ΔPPL** | **FW `p_holm`** | **WT2 PPL** | **WT2 ΔPPL** |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline | None | 0.00 | 0.600 | 0.400 | 93.10 | +0.00 | — | 281.10 | +0.00 |
+| Contrastive Subspace (`Best-of-5`) | `K=40 × 0.0` (18 in `L16.o`, 19 in `L23.down`) | 6.37 | 0.608 | 0.392 | 93.59 | +0.49 | 0.000 | 282.76 | +1.66 |
+| **`Random_Subspace_Best5`** | `K=80 × 0.3` (distributed across 24 blocks) | **6.40** | **0.561** | **0.439** | **92.98** | **`-0.12`** | 0.052 | 281.46 | +0.36 |
+| **`Random_Layer_Best5`** | `L6.mlp.down_proj × 0.85` | **4.38** | **0.522** | **0.478** | **93.06** | **`-0.04`** | 0.160 | **280.95** | **`-0.15`** |
+
+**Conclusion:** Even with matched 5-trial calibration feedback and contrastive logit attribution, concentrated latent ablation (`L16.o_proj` + `L23.down_proj`) lost to **both** matched-budget random baselines on every locked held-out metric (`Rep3`, `Dist3`, `FW PPL`, `WT2 PPL`). In heavily compressed (`0.5–1.0 BPW`) binary-factorized models, repetition loops stem from **distributed quantization degradation** rather than a single localized defective circuit — establishing a clear boundary condition on when gradient-free weight-space programming succeeds versus when simple random calibration search or additional QAT/rank is required.
+
 ---
 
 ## 5. Reproducibility & Repository Map

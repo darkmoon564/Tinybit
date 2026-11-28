@@ -180,21 +180,25 @@ def main():
     print(f"Loaded frozen {compute_dtype} teacher {TEACHER_ID} on cuda:{teacher_gpu}\n", flush=True)
 
     # 3. Run 1,000-step FineWeb-Edu QAT + Teacher Distillation
+    # Use pure FP32 on T4 (CC < 8) to prevent FP16 activation overflow (max 65504) during QAT;
+    # Ampere+ (CC >= 8) uses native bfloat16 safely.
+    use_student_amp = cc_major >= 8
     t_train = time.time()
     trainer = QATDistillationTrainer(
         student=student,
         teacher=teacher,
         config=DistillationConfig(
-            lr_latent=3e-4,
-            lr_scale=1.5e-3,
+            lr_latent=2e-4,
+            lr_scale=1e-3,
             lr_other=5e-5,
             temperature=2.0,
             kl_alpha=0.7,
             grad_accum_steps=grad_accum,
             max_steps=MAX_STEPS,
+            warmup_steps=50,
             log_every=50,
-            use_amp=True,
-            amp_dtype=compute_dtype,
+            use_amp=use_student_amp,
+            amp_dtype=torch.bfloat16,
         ),
         device=student_dev,
     )

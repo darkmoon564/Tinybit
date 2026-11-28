@@ -169,9 +169,16 @@ class QATDistillationTrainer:
             weight_decay=self.config.weight_decay,
         )
         self.optimizer = torch.optim.AdamW(param_groups)
-        self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-            self.optimizer, T_max=max(1, self.config.max_steps)
-        )
+        warmup = max(0, min(self.config.warmup_steps, self.config.max_steps))
+        total_steps = max(1, self.config.max_steps)
+
+        def _lr_lambda(current_step: int) -> float:
+            if warmup > 0 and current_step < warmup:
+                return float(current_step + 1) / float(warmup)
+            progress = float(current_step - warmup) / float(max(1, total_steps - warmup))
+            return max(0.05, 0.5 * (1.0 + torch.cos(torch.tensor(progress * 3.14159265)).item()))
+
+        self.scheduler = torch.optim.lr_scheduler.LambdaLR(self.optimizer, _lr_lambda)
 
     def _forward_model(self, model: nn.Module, batch: Dict[str, torch.Tensor]) -> torch.Tensor:
         model_device = next(model.parameters()).device
@@ -227,10 +234,16 @@ class QATDistillationTrainer:
             micro_step += 1
 
             if micro_step % cfg.grad_accum_steps == 0:
-                if cfg.max_grad_norm > 0:
+                grad_norm = (
                     torch.nn.utils.clip_grad_norm_(self.student.parameters(), cfg.max_grad_norm)
-                self.optimizer.step()
-                self.scheduler.step()
+                    if cfg.max_grad_norm > 0
+                    else torch.tensor(0.0)
+                )
+                if torch.isfinite(loss) and torch.isfinite(grad_norm):
+                    self.optimizer.step()
+                    self.scheduler.step()
+                else:
+                    print(f"[warn] Skipping step {step + 1} due to non-finite loss/grad", flush=True)
                 self.optimizer.zero_grad(set_to_none=True)
                 step += 1
 

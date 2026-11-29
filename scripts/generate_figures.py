@@ -67,7 +67,7 @@ def make_fig1():
         "K8 × 0.3 (spike)",
         "K8 match K15",
         "K0 × 0.3 (spike)",
-        "K2 × 0.3 (spike)",
+        "K2 × 0.3 (early)",
         "K1 × 0.3 (spike)",
     ]
     means_b = [-0.18, 0.03, 0.12, 0.15, 0.38, 0.41, 3.39]
@@ -126,7 +126,8 @@ def make_fig2():
     ax1.annotate(
         "Contrastive\n(+0.49, 0.608)",
         xy=(0.608, 0.494),
-        xytext=(0.558, 0.33),
+        xytext=(0.598, 0.25),
+        ha="center",
         arrowprops={"arrowstyle": "->", "color": "#c0392b", "lw": 0.9},
         fontsize=7.2,
         color="#922b21",

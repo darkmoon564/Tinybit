@@ -94,7 +94,7 @@ def make_fig1():
     ax2.set_yticks(y)
     ax2.set_yticklabels(conds_b)
     ax2.set_xlabel("Disjoint FineWeb $\\Delta$PPL (95% Boot CI)")
-    ax2.set_title("(b) Exp. D: Early Spikes vs. Late $K_{15}$ (0.5 BPW)")
+    ax2.set_title("(b) Exp. D: Early vs. Late $k_{\\text{proj}}$ (0.5 BPW)")
     ax2.set_xlim(-0.65, 4.65)
 
     plt.tight_layout(w_pad=1.6)

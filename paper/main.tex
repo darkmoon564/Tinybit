@@ -29,7 +29,7 @@
 \maketitle
 
 \begin{abstract}
-Recent work on \emph{weight-space programming} (WSP) shows that language models can diagnose localized defects in dense neural networks and patch weights without gradient descent. We audit whether targeted, gradient-free weight edits improve heavily compressed binary-factorized transformers. Using a from-scratch implementation of LittleBit-2 on \texttt{Qwen2.5-0.5B} (compressing its 168 linear projections to 0.5\,BPW [21.36\,MiB] and 1.0\,BPW [42.68\,MiB], with 259.74\,MiB FP16 embeddings) recovered via \texttt{Qwen2.5-3B} teacher distillation, we run controlled audits using immutable checkpoints, declarative SHA-256 patches, locked splits, paired bootstrap confidence intervals, and Holm--Bonferroni correction. Our findings are predominantly negative and cautionary: (1)~scalar weight-only $k_{\text{proj}}$ damping produces small ($-0.21\%$ to $-0.36\%$) WikiText-2 relative perplexity shifts at 0.5\,BPW (while slightly degrading in-domain FineWeb by $+0.12$ PPL and reversing sign across checkpoints for $K_2$), and a joint weight+bias $Q/K$ compensation check validates implementation exactness ($\Delta\text{PPL} \approx 0.00$); (2)~static activation spikes do not reliably predict in-domain improvements (non-spiky late layer $K_{15}$ showed a small unadjusted FineWeb shift of $-0.18$ at 0.5\,BPW, while $K_{16}, K_{18}$ degraded FineWeb and $K_{15}$ degraded 1.0\,BPW); and (3)~on a 1.0\,BPW checkpoint, both a zero-feedback blind LLM patch targeting a final-layer activation spike ($+2.72$ FineWeb PPL) and a deterministic contrastive logit-attribution subspace heuristic ($+0.49$ FineWeb PPL) degrade perplexity, whereas 10 independent seeds of 5-trial random search behave near a no-op on perplexity ($+0.003 \pm 0.046$ FineWeb $\Delta$PPL) while slightly lowering 12-prompt repetition. Our results highlight that on heavily compressed checkpoints, concentrated heuristic edits can easily hurt performance relative to no-op and simple random-search controls.
+Recent work on \emph{weight-space programming} (WSP) shows that language models can diagnose localized defects in dense neural networks and patch weights without gradient descent. We audit whether targeted, gradient-free weight edits improve heavily compressed binary-factorized transformers. Using a from-scratch implementation of LittleBit-2 on \texttt{Qwen2.5-0.5B} (compressing its 168 linear projections to 0.5\,BPW [21.36\,MiB] and 1.0\,BPW [42.68\,MiB], with 259.74\,MiB FP16 embeddings) recovered via \texttt{Qwen2.5-3B} teacher distillation, we run controlled audits using immutable checkpoints, declarative SHA-256 patches, locked splits, paired bootstrap confidence intervals, and Holm--Bonferroni correction. Our findings are predominantly negative and cautionary: (1)~weight-only $K_8 \times 0.3$ damping produces small WikiText-2 shifts on two 0.5\,BPW checkpoints ($-0.36\%$ on \texttt{WT2-200}; $-0.21\%$ on \texttt{FW-1000}, where in-domain FineWeb-Edu slightly degrades by $+0.12$ PPL), while $K_2 \times 0.3$ flips sign between those two 0.5\,BPW checkpoints (which differ in training corpus, step count, and embedding precision), indicating checkpoint-idiosyncratic sensitivity; a joint weight+bias $Q/K$ compensation check validates implementation exactness ($\Delta\text{PPL} \approx 0.00$); (2)~static activation spikes do not reliably identify in-domain repairs; and (3)~on a 1.0\,BPW checkpoint, both a zero-feedback blind LLM patch targeting a final-layer activation spike ($+2.72$ FineWeb PPL) and a deterministic contrastive logit-attribution subspace heuristic ($+0.49$ FineWeb PPL) degrade perplexity, whereas 10 independent seeds of 5-trial random layer search remain within $\pm 0.10$ FineWeb PPL of baseline ($+0.003 \pm 0.046$, range $[-0.086, +0.052]$) alongside a nominal 12-prompt repetition reduction not distinguishable from noise at this sample size. Our results highlight that on heavily compressed checkpoints, concentrated heuristic edits can easily hurt performance relative to baseline and simple random-search controls.
 \end{abstract}
 
 \section{Introduction}
@@ -40,7 +40,7 @@ In this technical report, we audit whether targeted, gradient-free weight-space 
 \begin{enumerate}
     \item A from-scratch PyTorch implementation of LittleBit-2 with exact 1-bit \texttt{uint8} packing, transparent MiB storage accounting, and dual-GPU teacher distillation (\texttt{Qwen2.5-3B} $\rightarrow$ \texttt{Qwen2.5-0.5B}).
     \item A reproducible audit engine (\texttt{eval\_protocol.py}) enforcing immutable checkpoints, declarative SHA-256 patches, evaluated token hashes, paired bootstrap CIs, and Holm--Bonferroni adjustment.
-    \item Controlled audits documenting checkpoint- and bitrate-dependent sensitivity to $k_{\text{proj}}$ damping alongside clear negative results where one static activation-spike patch and one contrastive subspace heuristic underperform no-op and 10-seed random-search baselines.
+    \item Controlled audits documenting checkpoint-dependent sensitivity to $k_{\text{proj}}$ damping (with bitrate dependence remaining an open hypothesis) alongside clear negative results where one static activation-spike patch and one contrastive subspace heuristic underperform baseline and 10-seed random-search controls.
 \end{enumerate}
 
 \section{Related Work}
@@ -92,7 +92,7 @@ Table~\ref{tab:scaling} reports held-out 16K-token PPL across checkpoints (\text
 
 \begin{table}[t]
 \centering
-\caption{Held-out 16K-token ($64\times 256$) perplexity and Top-1 accuracy (FineWeb \texttt{skip=25,000}; WT2 test).}
+\caption{Held-out 16K-token ($64\times 256$) perplexity and Top-1 accuracy (FineWeb \texttt{skip=25,000}; WT2 test). ``---'' denotes FineWeb-Edu was not measured for Dense FP16 or \texttt{WT2-200}.}
 \label{tab:scaling}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
@@ -167,7 +167,7 @@ Given only a 16-chunk calibration summary (\texttt{Cal PPL}=81.98) with zero ite
 
 \begin{table}[t]
 \centering
-\caption{Experiment~E: Locked 16K-token audit on \texttt{1.0\,BPW (FW-1000)} (FW \texttt{skip=50,000} base=93.10; WT2 base=281.10).}
+\caption{Experiment~E: Locked 16K-token audit on \texttt{1.0\,BPW (FW-1000)} (FW \texttt{skip=50,000} base=93.10; WT2 base=281.10). Manual \texttt{K8}/\texttt{K15} use the same weight-only edit as Experiment~D; $\|\Delta W\|_F$ differs ($6.41$ vs.\ $5.13$) due to different 1.0 vs.\ 0.5\,BPW checkpoint norms.}
 \label{tab:expe}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}

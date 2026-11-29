@@ -1,6 +1,6 @@
 \documentclass[10pt,twocolumn]{article}
 
-\usepackage[margin=0.8in]{geometry}
+\usepackage[margin=0.75in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -15,7 +15,7 @@
     urlcolor=blue!60!black
 }
 
-\title{\textbf{When Do Targeted Weight-Space Edits Lose to Random Search?\\A Controlled Audit in Sub-1-Bit Factorized Transformers}}
+\title{\textbf{A Controlled Audit of Gradient-Free Weight-Space Edits\\in Low-Bit ($\le 1.0$\,BPW) Factorized Transformers}}
 
 \author{
   Ashit Vijay \\
@@ -29,81 +29,72 @@
 \maketitle
 
 \begin{abstract}
-Recent work on \emph{weight-space programming} (WSP) demonstrates that language models can inspect dense neural networks and patch raw weights without gradient descent. Meanwhile, sub-1-bit compression frameworks such as \emph{LittleBit-2} compress transformer linear projections by $16\times$--$32\times$ using binary low-rank latent factorization and internal latent rotation. In this paper, we ask whether targeted, gradient-free weight-space edits transfer from dense models to heavily compressed binary-factorized transformers. We implement LittleBit-2 from scratch on \texttt{Qwen2.5-0.5B}—compressing all 168 linear projections (358M weights across 24 blocks) from 682.55\,MiB to 21.36\,MiB at 0.5\,BPW ($32.0\times$ projection compression; $3.35\times$ total checkpoint compression with 259.74\,MiB FP16 embeddings) and 42.68\,MiB at 1.0\,BPW ($16.0\times$ projection; $3.11\times$ total)—recover language modeling via frozen \texttt{Qwen2.5-3B} teacher distillation, and conduct eight controlled weight-space audits (Experiments~C, C2, C3, C4, D, E, F, and G) using immutable checkpoints, declarative SHA-256 patches, paired bootstrap confidence intervals, and Holm--Bonferroni correction. Our audits establish four observations: (1)~a $Q/K$ compensation sanity check confirms that scalar $k_{\text{proj}}$ damping acts mathematically through attention-logit scaling ($\Delta\text{PPL} \approx 0.00$ when compensated); (2)~sensitivity to $k_{\text{proj}}$ damping depends on compression rate, shifting from harmful in Dense FP16 ($+0.25$ WT2 PPL) to neutral at 1.0\,BPW ($-0.08$) and beneficial at 0.5\,BPW ($-0.67$ to $-1.62$); (3)~static activation spikes do not reliably identify the best repair locations; and (4)~on locked held-out evaluations of a 1.0\,BPW model, \emph{both} a zero-feedback blind LLM patch targeting an activation spike (Experiment~E: $+2.72$ FineWeb PPL) and a deterministic contrastive logit-attribution subspace heuristic (Experiment~F: $+0.49$ FineWeb PPL, $0.608$ unseen 3-gram repetition) lose across 10 independent random-search seeds (Experiment~G): 10/10 seeds of both random layer and random subspace search beat contrastive ablation on both FineWeb and WikiText-2 PPL, with 9/10 random-subspace seeds ($0.568 \pm 0.023$ unseen repetition) and 8/10 random-layer seeds ($0.581 \pm 0.021$) beating it on \emph{all three} locked metrics simultaneously at lower GPU cost. Our experiments suggest that activation-guided and attribution-guided weight-space interventions effective in dense networks do not reliably outperform simple random-search baselines in heavily compressed binary-factorized transformers.
+Recent work on \emph{weight-space programming} (WSP) shows that language models can diagnose localized defects in dense neural networks and patch weights without gradient descent. We audit whether targeted, gradient-free weight edits improve heavily compressed binary-factorized transformers. Using a from-scratch implementation of LittleBit-2 on \texttt{Qwen2.5-0.5B} (compressing its 168 linear projections to 0.5\,BPW [21.36\,MiB] and 1.0\,BPW [42.68\,MiB], with 259.74\,MiB FP16 embeddings) recovered via \texttt{Qwen2.5-3B} teacher distillation, we run controlled audits using immutable checkpoints, declarative SHA-256 patches, locked splits, paired bootstrap confidence intervals, and Holm--Bonferroni correction. Our findings are predominantly negative and cautionary: (1)~scalar $k_{\text{proj}}$ damping produces small ($-0.2\%$ to $-0.4\%$) relative perplexity shifts at 0.5\,BPW that reverse sign in Dense FP16, and a $Q/K$ compensation sanity check confirms this acts via attention-logit scaling; (2)~static activation spikes do not reliably predict in-domain improvements (non-spiky late layer $K_{15}$ outperforms early spike $K_8$ at matched perturbation norm on 0.5\,BPW, but degrades 1.0\,BPW); and (3)~on a 1.0\,BPW checkpoint, both a zero-feedback blind LLM patch targeting a final-layer activation spike ($+2.72$ FineWeb PPL) and a deterministic contrastive logit-attribution subspace heuristic ($+0.49$ FineWeb PPL) degrade perplexity, whereas 10 independent seeds of 5-trial random search behave near a no-op on perplexity ($+0.003 \pm 0.046$ FineWeb $\Delta$PPL) while slightly lowering 12-prompt repetition. Our results highlight that on heavily compressed checkpoints, concentrated heuristic edits can easily hurt performance relative to no-op and simple random-search controls.
 \end{abstract}
 
 \section{Introduction}
 
-Compressing Large Language Models (LLMs) into the sub-1-bit regime promises large reductions in memory footprint for edge deployment. Samsung Research's \emph{LittleBit}~\cite{lee2025littlebit} and \emph{LittleBit-2}~\cite{lee2026littlebit2} bypass the sub-1-bit quantization cliff by factorizing dense weight matrices into binarized low-rank latent factors with lightweight FP16 scaling vectors and preconditioning them via Joint Iterative Quantization (Joint-ITQ) prior to Quantization-Aware Training (QAT).
+Extreme low-bit quantization frameworks such as \emph{LittleBit}~\cite{lee2025littlebit} and \emph{LittleBit-2}~\cite{lee2026littlebit2} compress transformer linear projections to $\le 1.0$ bits per weight (BPW) via binarized low-rank latent factorization, FP16 multi-scale compensation ($h, g, l$), and Joint Iterative Quantization (Joint-ITQ) prior to Quantization-Aware Training (QAT). In parallel, \emph{weight-space programming} (WSP)~\cite{takehi2026sparks} has shown that frontier LLMs with iterative forward-pass feedback can patch localized bugs (e.g., reasoning loops) in dense models without gradient descent.
 
-In parallel, recent work on \emph{weight-space programming} (WSP)~\cite{takehi2026sparks} has shown that frontier LLMs equipped with Python sandboxes can inspect dense models and directly patch a tiny fraction of parameters without gradient descent—for example, removing repetition loops in dense \texttt{Qwen3.5-0.8B}.
-
-This motivates a concrete research question: \emph{Do targeted, gradient-free weight-space repair strategies transfer from dense networks to heavily compressed binary-factorized transformers?} Because every LittleBit-2 projection exposes an explicit low-rank factorization $\hat{W} = \operatorname{diag}(h)\, U_{\text{sign}}\, \operatorname{diag}(l)\, V_{\text{sign}}^\top\, \operatorname{diag}(g)$, its latent scaling vector $l \in \mathbb{R}^r$ provides a clean surgical surface for both whole-projection scaling ($l \leftarrow \alpha l$) and individual latent-subspace ablation ($l_k \leftarrow \alpha l_k$).
-
-We distinguish explicitly throughout this paper between \emph{manually designed diagnostic edits} (Experiments~C--D), a \emph{zero-feedback blind LLM-proposed patch} (Experiment~E), a \emph{deterministic algorithmic contrastive-attribution heuristic} (Experiment~F), and \emph{random/norm-matched search baselines}. Our contributions are:
+In this technical report, we audit whether targeted, gradient-free weight-space edits—specifically whole-projection scaling ($l \leftarrow \alpha l$) and individual latent-subspace ablation ($l_k \leftarrow \alpha l_k$) on LittleBit-2's latent scaling vector $l \in \mathbb{R}^r$—reliably improve heavily compressed ($\le 1.0$\,BPW) models. We explicitly distinguish between \emph{manually designed diagnostic edits} (Experiments~C4 and~D), a \emph{single zero-feedback LLM proposal} (Experiment~E), a \emph{deterministic algorithmic contrastive-attribution heuristic} (Experiment~F), and \emph{multi-seed random-search controls} (Experiment~G). Our contributions are:
 \begin{enumerate}
-    \item A from-scratch PyTorch implementation of LittleBit-2 with exact 1-bit \texttt{uint8} packing, explicit MiB accounting separating compressed linear projections from uncompressed FP16 embeddings, and dual-GPU teacher distillation (\texttt{Qwen2.5-3B} $\rightarrow$ \texttt{Qwen2.5-0.5B}).
-    \item A reproducible audit framework (\texttt{eval\_protocol.py}) enforcing immutable checkpoints, declarative SHA-256 JSON patches, exact evaluated token hashes, paired bootstrap 95\% CIs, and Holm--Bonferroni correction.
-    \item Preliminary evidence of compression-dependent sensitivity to attention-temperature scaling across Dense FP16, 1.0\,BPW, and 0.5\,BPW, verified with a $Q/K$ compensation sanity check.
-    \item Controlled negative findings (Experiments~D, E, and F) showing that static activation-spike heuristics and contrastive logit-attribution subspace ablation fail to beat simple random-search baselines on locked held-out evaluations of heavily compressed models.
+    \item A from-scratch PyTorch implementation of LittleBit-2 with exact 1-bit \texttt{uint8} packing, transparent MiB storage accounting, and dual-GPU teacher distillation (\texttt{Qwen2.5-3B} $\rightarrow$ \texttt{Qwen2.5-0.5B}).
+    \item A reproducible audit engine (\texttt{eval\_protocol.py}) enforcing immutable checkpoints, declarative SHA-256 patches, evaluated token hashes, paired bootstrap CIs, and Holm--Bonferroni adjustment.
+    \item Controlled audits documenting both small compression-dependent attention-temperature effects and clear negative results where static activation-spike selection and contrastive subspace ablation underperform no-op and 10-seed random-search baselines.
 \end{enumerate}
 
 \section{Related Work}
 
-\paragraph{Sub-1-Bit LLM Quantization.}
-\emph{LittleBit}~\cite{lee2025littlebit} introduced Dual Sign-Value-Independent Decomposition (Dual-SVID), multi-scale FP16 compensation ($h, g, l$), and \texttt{SmoothSign} QAT down to 0.1--1.0\,BPW. \emph{LittleBit-2}~\cite{lee2026littlebit2} added Internal Latent Rotation via Joint-ITQ to align SVD latent factors with binary hypercube vertices at zero inference overhead.
+\emph{LittleBit}~\cite{lee2025littlebit} introduced Dual Sign-Value-Independent Decomposition (Dual-SVID) and \texttt{SmoothSign} QAT for sub-1-bit LLMs; \emph{LittleBit-2}~\cite{lee2026littlebit2} added Joint-ITQ internal latent rotation to align SVD factors with binary hypercube vertices at zero inference overhead. On the weight-editing side, Takehi et al.~\cite{takehi2026sparks} demonstrated iterative gradient-free loop repair in dense \texttt{Qwen3.5-0.8B}, while subsequent preprints explored VLM fault repair~\cite{aluguvelly2026vlm}, 4-bit CNN kernel repair~\cite{urban2026cnn}, and self-editing (\emph{Self-WSP})~\cite{ling2026selfwsp}—the latter notably reporting that random search can rival LLM-guided edits.
 
-\paragraph{Weight-Space Programming.}
-Takehi et al.~\cite{takehi2026sparks} introduced \emph{Sparks of Weight-Space Programming}, repairing repetition loops in dense \texttt{Qwen3.5-0.8B} via bounded Python forward-pass feedback without gradient descent. Subsequent studies explored VLM fault repair~\cite{aluguvelly2026vlm} and tool-free 4-bit CNN kernel repair~\cite{urban2026cnn}. Critically, Ling et al.~\cite{ling2026selfwsp} (\emph{Self-WSP}) found that simple random search can achieve comparable results to LLM self-editing, highlighting the necessity of strong random controls. We extend this controlled-audit lens to binary-factorized transformers at 0.5--1.0\,BPW.
+\section{Method and Audit Protocol}
 
-\section{Method and Reproducible Protocol}
-
-\subsection{LittleBit-2 Factorization and Storage Accounting}
-Each dense linear projection $W \in \mathbb{R}^{d_{\text{out}} \times d_{\text{in}}}$ across the 24 transformer blocks of \texttt{Qwen2.5-0.5B} ($24 \times 7 = 168$ projections: $q, k, v, o, \text{gate}, \text{up}, \text{down}$) is replaced by a \texttt{LittleBitLinear} module:
+\subsection{LittleBit-2 Factorization and Storage}
+Each of the 168 linear projections across the 24 transformer blocks of \texttt{Qwen2.5-0.5B} ($q, k, v, o, \text{gate}, \text{up}, \text{down}$) is replaced by \texttt{LittleBitLinear}:
 \begin{equation}
 Y = \left(\left(\left((X \odot g)\, V_{\text{sign}}\right) \odot l\right) U_{\text{sign}}^\top\right) \odot h + b,
 \end{equation}
-where $U_{\text{sign}} \in \{\pm 1\}^{d_{\text{out}} \times r}$ and $V_{\text{sign}} \in \{\pm 1\}^{d_{\text{in}} \times r}$ are packed into \texttt{uint8} (8 weights/byte) and $h, g, l$ are FP16 scale vectors. Initialization applies truncated SVD, symmetric splitting, 30 Joint-ITQ orthogonal Procrustes iterations ($R^\top R = I$), Dual-SVID magnitude decomposition, and 3 alternating least-squares scale refinement steps. Table~\ref{tab:storage} reports exact binary MiB ($1024^2$ bytes) storage accounting.
+with 1-bit packed $U_{\text{sign}}, V_{\text{sign}}$ (\texttt{uint8}) and FP16 scales $h, g, l$. Initialization applies truncated SVD, 30 Joint-ITQ orthogonal Procrustes iterations ($R^\top R = I$), Dual-SVID magnitude decomposition, and 3 alternating least-squares scale refinement steps. Table~\ref{tab:storage} gives exact binary MiB ($1024^2$ bytes) storage accounting.
 
 \begin{table}[t]
 \centering
-\caption{Exact binary storage accounting (MiB) for \texttt{Qwen2.5-0.5B} (494M total parameters). Projection-level compression applies to the 168 linear projections (358M weights); tied 152k-vocabulary embeddings and norms remain FP16.}
+\caption{Exact binary storage accounting (MiB) for \texttt{Qwen2.5-0.5B} (494M total params). Bitrates apply to the 168 linear projections (358M weights); tied embeddings and norms remain FP16.}
 \label{tab:storage}
-\small
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrr@{}}
 \toprule
 Component & Dense FP16 & 1.0\,BPW & 0.5\,BPW \\
 \midrule
 168 Linear Proj. (358M) & 682.55\,MiB & 42.68\,MiB & 21.36\,MiB \\
-Projection Compression & $1.0\times$ & $16.0\times$ & $32.0\times$ \\
+Projection Ratio & $1.0\times$ & $16.0\times$ & $32.0\times$ \\
 Embeddings + Norms (136M) & 259.74\,MiB & 259.74\,MiB & 259.74\,MiB \\
 \midrule
 \textbf{Total Saved \texttt{.pt}} & \textbf{942.29\,MiB} & \textbf{302.77\,MiB} & \textbf{281.46\,MiB} \\
 \textbf{Total Checkpoint Ratio} & $1.00\times$ & $3.11\times$ & $3.35\times$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \subsection{Teacher-Distilled QAT}
-During QAT, full-precision shadow latents are binarized via scale-normalized \texttt{SmoothSign} and trained with a frozen \texttt{Qwen2.5-3B} teacher:
+Shadow latents are trained with scale-normalized \texttt{SmoothSign} using a frozen \texttt{Qwen2.5-3B} teacher:
 \begin{equation}
 \mathcal{L} = \alpha\, T^2 \operatorname{KL}\!\left(\sigma(z_T/T)\,\|\,\sigma(z_S/T)\right) + (1-\alpha)\,\mathcal{L}_{\text{CE}}(z_S, y),
 \end{equation}
-with $\alpha = 0.7$, $T = 2.0$, effective batch size $16 \times 256 = 4{,}096$ tokens/step, 50-step linear warmup, cosine decay, $\eta_{\text{latent}} = 2\times 10^{-4}$, and $\eta_{\text{scale}} = 10^{-3}$. On Turing T4 GPUs, unscaled FP16 AMP overflowed to \texttt{NaN} near step 420; running the 0.5B student in FP32 on \texttt{cuda:0} with the frozen 3B teacher in native FP16 on \texttt{cuda:1} eliminated all \texttt{NaN}s.
+with $\alpha = 0.7$, $T = 2.0$, effective batch size $4{,}096$ tokens/step, 50-step warmup, cosine decay, $\eta_{\text{latent}} = 2\times 10^{-4}$, and $\eta_{\text{scale}} = 10^{-3}$. Running the 0.5B student in FP32 on \texttt{cuda:0} with the frozen 3B teacher in native FP16 on \texttt{cuda:1} avoided T4 FP16 AMP overflow.
 
-\subsection{Declarative Patches and Evaluation Splits}
-All interventions are stored as declarative JSON patches specifying \texttt{base\_checkpoint\_sha256}, \texttt{targets}, \texttt{operation}, \texttt{factor}, \texttt{training\_steps=0}, and \texttt{optimizer=null}. Perplexity is computed strictly as token-weighted aggregate NLL, $\operatorname{PPL} = \exp(\sum_i \text{NLL}_i / \sum_i N_i)$, over 64 chunks of 256 tokens (16,384 tokens). To prevent data leakage across experiments, we maintain three distinct \texttt{FineWeb-Edu} (\texttt{sample-10BT}) evaluation slices: (i)~a 16-chunk calibration set (\texttt{skip=15,000}), (ii)~a 64-chunk validation set (\texttt{skip=25,000}, used in Table~\ref{tab:scaling} and Experiment~D), and (iii)~a locked 64-chunk test set (\texttt{skip=50,000}, token hash \texttt{3fe77087...}, used exclusively in Experiments~E and~F). We report 2,000-resample paired bootstrap 95\% CIs and Holm--Bonferroni adjusted $p$-values.
+\subsection{Declarative Patches and Splits}
+Every edit is encoded as a declarative JSON patch with \texttt{base\_checkpoint\_sha256}, \texttt{targets}, \texttt{operation}, \texttt{factor}, \texttt{training\_steps=0}, and \texttt{optimizer=null}. Note on biases: standard \texttt{scale\_latent\_vector} edits scale only the factorized weight ($l \leftarrow \alpha l$, leaving projection bias unchanged), whereas the \texttt{QK\_comp\_L8} sanity check scales both $l$ and bias on $K_8$ and $Q_8$ to preserve $QK^\top$. Perplexity is token-weighted aggregate $\exp(\sum \text{NLL}_i / \sum N_i)$ over $64 \times 256$ chunks (16,384 tokens). Three disjoint \texttt{FineWeb-Edu} (\texttt{sample-10BT}) splits are used: 16-chunk calibration (\texttt{skip=15,000}), 64-chunk validation (\texttt{skip=25,000}; Table~\ref{tab:scaling} and Exp.~D), and 64-chunk locked test (\texttt{skip=50,000}, token hash \texttt{3fe77087...}; Exps.~E, F, and~G). Generation repetition (\texttt{Rep3}) uses greedy decoding (\texttt{do\_sample=False}, \texttt{max\_new\_tokens=32}).
 
 \section{Experimental Results}
 
 \subsection{Compression and Distillation Scaling}
-Table~\ref{tab:scaling} summarizes our trained checkpoints (all with FP16 embeddings except \texttt{WT2-200}, which was saved in FP32). Under an identical 1,000-step FineWeb-Edu budget ($\approx 4.1\text{M}$ tokens), increasing linear projection bitrate from 0.5\,BPW to 1.0\,BPW reduced disjoint FineWeb-Edu (\texttt{skip=25,000}) PPL by $2.35\times$ ($218.59 \rightarrow 92.96$) and WikiText-2 PPL by $2.71\times$ ($762.65 \rightarrow 281.43$), while lifting FineWeb Top-1 accuracy by $+7.1$ percentage points.
+Table~\ref{tab:scaling} reports held-out 16K-token PPL across checkpoints. Under an identical 1,000-step FineWeb-Edu budget ($\approx 4.1\text{M}$ tokens), raising projection bitrate from 0.5 to 1.0\,BPW cut FineWeb PPL by $2.35\times$ ($218.59 \rightarrow 92.96$) and WT2 PPL by $2.71\times$ ($762.65 \rightarrow 281.43$).
 
 \begin{table}[t]
 \centering
-\caption{Held-out 16K-token ($64\times 256$) perplexity and Top-1 accuracy across checkpoints (FineWeb split \texttt{skip=25,000}; WT2 line-by-line tokenization).}
+\caption{Held-out 16K-token ($64\times 256$) perplexity and Top-1 accuracy (FineWeb \texttt{skip=25,000}; WT2 test).}
 \label{tab:scaling}
-\small
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Checkpoint & FW PPL & FW Top-1 & WT2 PPL & WT2 Top-1 \\
@@ -113,48 +104,44 @@ Dense FP16 & --- & --- & 19.96 & 43.64\% \\
 0.5\,BPW (FW-1000) & 218.59 & 18.40\% & 762.65 & 14.01\% \\
 1.0\,BPW (FW-1000) & \textbf{92.96} & \textbf{25.50\%} & \textbf{281.43} & \textbf{18.96\%} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-\subsection{Experiments C--C4: Dense vs.\ 0.5\,BPW Dissociation}
-Activation profiling of \texttt{0.5\,BPW (WT2-200)} flagged large early $k_{\text{proj}}$ spikes in layers 8 ($\max|a|=218.38$), 1 ($148.26$), and 0 ($130.37$). While an exploratory 24-passage diagnostic suggested gains from manually damping $k_{\text{proj}}(0,1,8)$ by $0.3$, matched 16K-token WikiText-2 evaluation (Experiment~C4, Table~\ref{tab:c4}) falsified $k_{\text{proj}}(1)$ ($+2.41$ PPL) while showing a statistically significant improvement on $k_{\text{proj}}(8)$: $-0.67$ PPL (95\% CI $[-0.91, -0.47]$, 55/64 chunks improved, Top-1 $22.20\% \rightarrow 22.21\%$). The identical edit degraded Dense FP16 ($+0.25$, 12/64 improved) and the norm-matched peer $k_{\text{proj}}(2)$ ($\|W\|_F = 7.60$ vs.\ $7.43$) degraded 0.5\,BPW by $+4.11$.
+\subsection{Experiment C4: Dense vs.\ 0.5\,BPW Dissociation}
+Exploratory profiling of \texttt{0.5\,BPW (WT2-200)} (Experiments~C--C3 in the repository) flagged large $k_{\text{proj}}$ activations in layers 8 ($\max|a|=218.38$), 1 ($148.26$), and 0 ($130.37$). On matched 16K-token WikiText-2 (Experiment~C4, Table~\ref{tab:c4}), $K_1 \times 0.3$ degraded PPL ($+1.30\%$), whereas $K_8 \times 0.3$ yielded a small, consistent shift ($-0.36\%$ relative PPL, 95\% CI $[-0.91, -0.47]$, 55/64 chunks improved, Top-1 $22.20\% \rightarrow 22.21\%$). In Dense FP16, the same edit degraded PPL by $+1.25\%$ (12/64 improved), yielding a log-PPL Difference-in-Differences of $-0.0161$ ($-1.61\%$ relative). Early peer $K_2$ ($\|W\|_F=7.60$ vs.\ $K_8$'s $7.43$) degraded 0.5\,BPW by $+2.21\%$.
 
 \begin{table}[t]
 \centering
-\caption{Experiment~C4: Matched 16K-token WikiText-2 comparison between \texttt{0.5\,BPW (WT2-200)} and Dense FP16, with Difference-in-Differences $D = \Delta\text{PPL}_Q - \Delta\text{PPL}_{\text{FP16}}$.}
+\caption{Experiment~C4: Matched 16K-token WT2 comparison between \texttt{0.5\,BPW (WT2-200)} (base 185.86) and Dense FP16 (base 19.96), using scale-invariant relative \% $\Delta$PPL and log-PPL DiD ($\Delta\ln\text{PPL}_Q - \Delta\ln\text{PPL}_{\text{FP16}}$).}
 \label{tab:c4}
-\small
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
-Condition & Q $\Delta$PPL & Q Impr & FP16 $\Delta$PPL & DiD ($D$) \\
+Condition & Q Rel $\Delta$ & Q Impr & FP16 Rel $\Delta$ & Log-PPL DiD \\
 \midrule
-\texttt{K8 $\times 0.3$} & \textbf{$-$0.67} & \textbf{55/64} & $+$0.25 & \textbf{$-$0.92} \\
-\texttt{K1 $\times 0.3$} & $+$2.41 & 10/64 & $+$0.93 & $+$1.48 \\
-\texttt{K0,1,8 $\times 0.3$} & $+$1.26 & 22/64 & $+$2.05 & $-$0.79 \\
-\texttt{K2 $\times 0.3$} (ctrl) & $+$4.11 & 8/64 & $+$0.31 & $+$3.80 \\
+\texttt{K8 $\times 0.3$} & \textbf{$-$0.36\%} & \textbf{55/64} & $+$1.25\% & \textbf{$-$0.0161} \\
+\texttt{K1 $\times 0.3$} & $+$1.30\% & 10/64 & $+$4.66\% & $-$0.0327 \\
+\texttt{K0,1,8 $\times 0.3$} & $+$0.68\% & 22/64 & $+$10.27\% & $-$0.0910 \\
+\texttt{K2 $\times 0.3$} & $+$2.21\% & 8/64 & $+$1.55\% & $+$0.0065 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-\subsection{Experiment D: In-Domain Specificity and $Q/K$ Sanity Check}
-Experiment~D evaluated \texttt{0.5\,BPW (FW-1000)} across early spikes ($K_0, K_1, K_2, K_8$), non-spiky late layers ($K_{15}, K_{16}, K_{18}$), an exact Frobenius perturbation-norm match ($\|\Delta W\|_F = 3.52$), and a $Q/K$ compensation sanity check ($K_8 \times 0.3$ paired with $Q_8 \times 1/0.3$ on weights and biases). Table~\ref{tab:expd} establishes two findings:
-\begin{enumerate}
-    \item \textbf{Mathematical effect confirmed:} \texttt{QK\_comp\_L8} yielded $\Delta\text{PPL} = +0.03$ (FineWeb) and $-0.01$ (WikiText-2), confirming that scalar $k_{\text{proj}}$ damping acts strictly by rescaling attention logits (increasing softmax temperature by $3.33\times$).
-    \item \textbf{Early-spike locator falsified:} On disjoint FineWeb-Edu (\texttt{skip=25,000}), none of the early spikes improved PPL ($K_8$: $+0.12$; $K_1$: $+3.39$). Instead, non-spiky late layer $K_{15}$ was the only layer improving both FineWeb ($-0.18$, 40/64, 95\% CI $[-0.37, -0.02]$) and WikiText-2 ($-2.66$, 49/64), outperforming $K_8$ at identical $\|\Delta W\|_F = 3.52$.
-\end{enumerate}
+\subsection{Experiment D: In-Domain Specificity and $Q/K$ Check}
+Experiment~D evaluated \emph{all} tested early high-activation layers ($K_0, K_1, K_2, K_8$), non-spiky late layers ($K_{15}, K_{16}, K_{18}$), an exact perturbation-norm match ($\|\Delta W\|_F = 3.52$), and the \texttt{QK\_comp\_L8} sanity check on \texttt{0.5\,BPW (FW-1000)} (Table~\ref{tab:expd}, Figure~\ref{fig:compression}). Two conclusions follow: (1)~\texttt{QK\_comp\_L8} produced $+0.03$ FW and $-0.01$ WT2 $\Delta$PPL, confirming that scaling $K$ acts mathematically via attention-logit temperature; (2)~none of the early spikes improved in-domain FineWeb-Edu ($K_8$: $+0.12$; $K_1$: $+3.39$), whereas non-spiky late layer $K_{15}$ showed a borderline in-domain shift ($-0.18$, unadjusted 95\% CI $[-0.37, -0.02]$, 40/64) and out-of-domain WT2 shift ($-2.66$, 49/64), beating $K_8$ at identical $\|\Delta W\|_F=3.52$. On \texttt{1.0\,BPW (FW-1000)} (\texttt{skip=25,000}, WT2 base 281.43), $K_8 \times 0.3$ shifted WT2 by $-0.08$ ($-0.03\%$, 32/64; Figure~\ref{fig:compression}a), while $K_{15} \times 0.3$ degraded both FineWeb ($+0.41$) and WT2 ($+2.46$).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig1_compression_sensitivity.pdf}
-\caption{(a)~Relative WikiText-2 $\Delta$PPL of $K_8 \times 0.3$ across Dense FP16, 1.0\,BPW, and 0.5\,BPW checkpoints (with chunks improved out of 64). (b)~Experiment~D disjoint FineWeb-Edu $\Delta$PPL with 95\% paired bootstrap CIs on \texttt{0.5\,BPW (FW-1000)}: non-spiky late layer $K_{15}$ outperforms early spike $K_8$ even at matched perturbation norm ($\|\Delta W\|_F = 3.52$), while \texttt{QK\_comp\_L8} confirms attention-logit invariance.}
+\caption{(a)~Relative WT2 $\Delta$PPL of $K_8 \times 0.3$ across Dense FP16, 1.0\,BPW, and 0.5\,BPW checkpoints (note: checkpoints also differ in training corpus and precision). (b)~Experiment~D disjoint FineWeb-Edu $\Delta$PPL with unadjusted 95\% chunk-bootstrap CIs on \texttt{0.5\,BPW (FW-1000)}.}
 \label{fig:compression}
 \end{figure*}
 
 \begin{table}[t]
 \centering
-\caption{Experiment~D on \texttt{0.5\,BPW (FW-1000)} (16K FineWeb \texttt{skip=25,000} and 16K WT2; baseline FW=218.59, WT2=762.65).}
+\caption{Experiment~D: Full results for all evaluated layers on \texttt{0.5\,BPW (FW-1000)} (16K FineWeb \texttt{skip=25,000} base=218.59; 16K WT2 base=762.65).}
 \label{tab:expd}
-\small
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 Condition & $\|\Delta W\|_F$ & FW $\Delta$ & FW Imp & WT2 $\Delta$ & WT2 Imp \\
@@ -163,77 +150,76 @@ Condition & $\|\Delta W\|_F$ & FW $\Delta$ & FW Imp & WT2 $\Delta$ & WT2 Imp \\
 \texttt{K1 $\times 0.3$} & 5.74 & $+$3.39 & 12/64 & $+$7.16 & 24/64 \\
 \texttt{K2 $\times 0.3$} & 5.12 & $+$0.41 & 25/64 & $-$4.07 & 34/64 \\
 \texttt{K8 $\times 0.3$} & 5.13 & $+$0.12 & 33/64 & $-$1.62 & 46/64 \\
-\texttt{K15 $\times 0.3$} & 3.52 & \textbf{$-$0.18} & \textbf{40/64} & \textbf{$-$2.66} & \textbf{49/64} \\
+\texttt{K15 $\times 0.3$} & 3.52 & \textbf{$-$0.18} & \textbf{40/64} & \textbf{$-$2.66} & 49/64 \\
+\texttt{K16 $\times 0.3$} & 3.64 & $+$0.18 & 21/64 & $+$0.32 & 33/64 \\
+\texttt{K18 $\times 0.3$} & 4.20 & $+$0.12 & 23/64 & $-$1.92 & \textbf{51/64} \\
 \texttt{K8\_match\_K15} & 3.52 & $+$0.15 & 26/64 & $-$0.91 & 39/64 \\
 \texttt{QK\_comp\_L8} & 5.13 & $+$0.03 & 28/64 & $-$0.01 & 31/64 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-\subsection{Experiments E and F: Locked Blind Audits at 1.0\,BPW}
-On \texttt{1.0\,BPW (FW-1000)} (SHA-256 \texttt{607f0ed8...}), we evaluated on the \emph{locked} FineWeb split (\texttt{skip=50,000}, baseline PPL 93.10) and locked WikiText-2 split (baseline PPL 281.10; slight differences from Table~\ref{tab:scaling} reflect the distinct \texttt{skip=50,000} split and locked chunking).
+\subsection{Experiments E, F, and G: Audits at 1.0\,BPW}
+On \texttt{1.0\,BPW (FW-1000)} (SHA-256 \texttt{607f0ed8...}), we evaluated on the \emph{locked} FineWeb split (\texttt{skip=50,000}, base PPL 93.10) and WT2 split (base PPL 281.10). Note that E, F, and G reuse this same locked split, so F and G should be interpreted as sequential audits rather than independent pre-registered confirmations.
 
-\paragraph{Experiment E (Zero-Feedback Blind LLM Patch).}
-Given only the 16-chunk calibration packet (\texttt{Cal PPL} $= 81.98$, no access to locked test sets), an LLM agent (\texttt{Gemini 4 Neon}) proposed damping the largest non-$k_{\text{proj}}$ activation spike (\texttt{layers.23.mlp.down\_proj}, $\max|a|=96.50$, $97.5\times$ peak-to-mean) by $0.85$. As shown in Table~\ref{tab:expe}, this zero-feedback patch degraded locked FineWeb ($+2.72$, 0/64) and WikiText-2 ($+5.99$, 1/64), losing to both \texttt{NormMatched\_Random} (\texttt{L2.mlp.gate\_proj} $\times 0.902$: $+0.00$ FW, $-1.30$ WT2, $p_{\text{holm}} < 0.001$, 56/64 improved) and 5-trial calibration \texttt{RandomSearch\_Best5} (\texttt{L4.q\_proj} $\times 0.7$: $-0.05$ FW, $-0.31$ WT2, $p_{\text{holm}} = 0.018$). Prior 0.5\,BPW edits ($K_8, K_{15}$) also degraded 1.0\,BPW, confirming compression-rate dependence.
+\paragraph{Experiment E (Single Zero-Feedback LLM Proposal).}
+Given only a 16-chunk calibration summary (\texttt{Cal PPL}=81.98) with zero iterative forward-pass feedback, a single LLM proposal targeted the largest non-$k_{\text{proj}}$ activation spike (\texttt{L23.mlp.down\_proj}, $\max|a|=96.50$) with factor $0.85$. Because massive final-layer activations often act as structural features, damping \texttt{L23.down\_proj} predictably degraded locked FineWeb ($+2.72$, 0/64) and WT2 ($+5.99$, 1/64) (Table~\ref{tab:expe}). Meanwhile, \texttt{NormMatched\_Random} (\texttt{L2.mlp.gate\_proj} $\times 0.902$) left FineWeb unchanged ($+0.00$) while nudging WT2 by $-1.30$ (56/64), indicating WT2 PPL is easily perturbed on this checkpoint.
 
 \begin{table}[t]
 \centering
-\caption{Experiment~E: Blind locked 16K-token audit on \texttt{1.0\,BPW (FW-1000)} (locked FW \texttt{skip=50,000} baseline=93.10, WT2 baseline=281.10).}
+\caption{Experiment~E: Locked 16K-token audit on \texttt{1.0\,BPW (FW-1000)} (FW \texttt{skip=50,000} base=93.10; WT2 base=281.10).}
 \label{tab:expe}
-\small
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Condition & $\|\Delta W\|_F$ & FW $\Delta$ ($p_h$) & WT2 $\Delta$ ($p_h$) & WT2 Imp \\
 \midrule
-Blind LLM (\texttt{L23.down}) & 3.90 & $+$2.72 ($<.001$) & $+$5.99 ($<.001$) & 1/64 \\
+Blind Patch (\texttt{L23.down}) & 3.90 & $+$2.72 ($<.001$) & $+$5.99 ($<.001$) & 1/64 \\
 Manual \texttt{K8 $\times 0.3$} & 6.41 & $+$0.18 ($<.001$) & $-$0.02 (.940) & 30/64 \\
 Manual \texttt{K15 $\times 0.3$} & 3.90 & $+$0.40 ($<.001$) & $+$2.43 ($<.001$) & 12/64 \\
 \texttt{NormMatched\_Random} & 3.90 & $+$0.00 (.994) & \textbf{$-$1.30 ($<.001$)} & \textbf{56/64} \\
 \texttt{RandomSearch\_Best5} & 6.86 & \textbf{$-$0.05 (.264)} & $-$0.31 (.018) & 36/64 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-\paragraph{Experiment F (Contrastive Latent-Subspace Heuristic vs.\ Random Search).}
-Experiment~F tested a \emph{deterministic algorithmic heuristic} (not an autonomous LLM): scoring all $\sim$15,000 residual-writing latents (\texttt{mlp.down\_proj}, \texttt{self\_attn.o\_proj}) via 6 calibration forward passes of contrastive loop-versus-non-loop logit attribution, then evaluating 5 candidate patches (\texttt{ablate\_latent\_indices}) on the 16-chunk calibration set + 6 calibration prompts. We compared this against 5-trial \texttt{Random\_Subspace} (matched $K$, factor, and $\|\Delta W\|_F$) and 5-trial \texttt{Random\_Layer} on 12 completely unseen prompts plus locked 16K FineWeb/WT2. Despite using \emph{more} compute (6 attribution passes + 5 candidate evaluations vs.\ 5 evaluations), concentrated contrastive ablation ($K=40$, 37/40 latents in \texttt{L16.o\_proj} and \texttt{L23.down\_proj}) lost on \emph{every} locked metric to both random baselines (Table~\ref{tab:expf}). \texttt{Random\_Layer\_Best5} (\texttt{L6.mlp.down\_proj} $\times 0.85$) reduced unseen 3-gram repetition by 13.0\% ($0.600 \rightarrow 0.522$) while slightly improving both FineWeb ($-0.04$) and WikiText-2 ($-0.15$) PPL.
+\paragraph{Experiments F and G (Contrastive Subspace vs.\ 10-Seed Random Search).}
+Experiment~F tested a deterministic algorithmic heuristic: 6 calibration forward passes of contrastive loop-vs.-non-loop logit attribution across $\sim$15,000 residual-writing latents, followed by 5 candidate evaluations (\texttt{ablate\_latent\_indices}) on 16 calibration chunks + 6 calibration prompts. Experiment~G compared this against 10 independent seeds of 5-trial \texttt{Random\_Layer} and \texttt{Random\_Subspace} ($\approx 107$\,s/seed on T4; contrastive wall-clock was not separately timed) on 12 unseen prompts and locked 16K FW/WT2 (Table~\ref{tab:expf}, Figure~\ref{fig:multiseed}). Concentrated contrastive ablation ($K=40$, 37/40 latents in \texttt{L16.o\_proj} and \texttt{L23.down\_proj}) degraded FineWeb ($+0.494$) and WT2 ($+1.657$) and left unseen \texttt{Rep3} unchanged ($0.608$ vs.\ $0.600$). In contrast, 10-seed random search behaved nearly identically to a \emph{no-op} on perplexity (\texttt{Rand\_Layer}: $+0.003 \pm 0.046$ FW, $-0.008 \pm 0.366$ WT2), while modestly lowering 12-prompt \texttt{Rep3} ($0.568 \pm 0.023$ for \texttt{Rand\_Subspace}, 9/10 seeds below baseline).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig2_multiseed_random_vs_targeted.pdf}
-\caption{Experiments~F \& G on \texttt{1.0\,BPW (FW-1000)} across 10 independent random-search seeds ($\approx 107$\,s/seed on T4). (a)~Locked FineWeb $\Delta$PPL vs.\ unseen 12-prompt 3-gram repetition (\texttt{Rep3}): Contrastive Subspace (\texttt{X}) sits strictly dominated in the upper-right, while 10/10 random seeds beat it on both FineWeb and WikiText-2 PPL. (b)~10-seed \texttt{Rep3} distributions showing 9/10 \texttt{RandSubspace} seeds and 8/10 \texttt{RandLayer} seeds outperforming both Baseline and Contrastive Subspace.}
+\caption{Experiments~F \& G on \texttt{1.0\,BPW (FW-1000)} across 10 random-search seeds. (a)~Locked FineWeb $\Delta$PPL vs.\ 12-prompt unseen \texttt{Rep3}: Contrastive Subspace degrades PPL while random search clusters near the baseline (no-op) PPL line. (b)~10-seed \texttt{Rep3} distributions.}
 \label{fig:multiseed}
 \end{figure*}
 
 \begin{table}[t]
 \centering
-\caption{Experiments~F \& G: Contrastive Subspace vs.\ 10-seed distributions (mean $\pm$ std) of 5-trial random search on 12 unseen prompts and locked 16K FW/WT2 ($\approx$107\,s per seed on T4).}
+\caption{Experiments~F \& G: Contrastive Subspace vs.\ 10-seed distributions (mean $\pm$ std) of 5-trial random search on 12 unseen prompts and locked 16K FW/WT2.}
 \label{tab:expf}
-\small
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
-Method (Best-of-5) & Rep3 $\downarrow$ & FW $\Delta$PPL & WT2 $\Delta$PPL & Beat Con. \\
+Method & Rep3 $\downarrow$ & FW $\Delta$PPL & WT2 $\Delta$PPL & Beat Con. \\
 \midrule
-Baseline & 0.600 & $+$0.000 & $+$0.000 & --- \\
-Contrastive Subspace & 0.608 & $+$0.494 & $+$1.657 & --- \\
-\texttt{Rand\_Layer} (10s) & 0.581$\pm$.021 & $+$0.003$\pm$.046 & \textbf{$-$0.008$\pm$.366} & 8/10 all-3 \\
-\texttt{Rand\_Subsp.} (10s) & \textbf{0.568$\pm$.023} & $+$0.024$\pm$.117 & $+$0.296$\pm$.534 & \textbf{9/10 all-3} \\
+Baseline (No-Op) & 0.600 & $+$0.000 & $+$0.000 & --- \\
+Contrastive Subsp. & 0.608 & $+$0.494 & $+$1.657 & --- \\
+\texttt{Rand\_Layer} (10s) & 0.581$\pm$.021 & $+$0.003$\pm$.046 & $-$0.008$\pm$.366 & 8/10 all-3 \\
+\texttt{Rand\_Subsp.} (10s) & 0.568$\pm$.023 & $+$0.024$\pm$.117 & $+$0.296$\pm$.534 & 9/10 all-3 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
-
-\paragraph{Experiment G (10-Seed Random-Search Distribution and Compute Audit).}
-To rule out a lucky single-seed random-search outcome, Experiment~G repeated both 5-trial random baselines across 10 independent seeds (\texttt{seeds 1--10}, $\approx 107$\,s GPU wall-clock per seed on a single T4) on the exact same calibration and locked held-out test sets. As summarized in Table~\ref{tab:expf}, 10/10 seeds (100\%) of both \texttt{Random\_Layer} and \texttt{Random\_Subspace} beat Contrastive Subspace on \emph{both} FineWeb and WikiText-2 PPL. On all three locked metrics simultaneously (\texttt{Rep3}, FineWeb PPL, and WikiText-2 PPL), 9/10 \texttt{Random\_Subspace} seeds (range $[0.533, 0.617]$, median FW $\Delta = -0.015$) and 8/10 \texttt{Random\_Layer} seeds (range $[0.553, 0.617]$) outperformed Contrastive Subspace, while 9/10 and 8/10 seeds respectively reduced unseen repetition relative to the unmodified baseline.
 
 \section{Discussion and Limitations}
 
-Our experiments suggest that activation-guided and contrastive-attribution-based weight-space interventions do not reliably outperform simple random-search baselines in the evaluated 0.5--1.0\,BPW factorized transformers. These findings indicate that intervention strategies effective in dense pretrained networks~\cite{takehi2026sparks} may not transfer directly to heavily compressed models, and reinforce the methodological warning of Ling et al.~\cite{ling2026selfwsp} that strong, budget-matched random baselines are essential when evaluating weight-space edits.
+Our audits support a narrow, defensible conclusion: on the evaluated \texttt{Qwen2.5-0.5B} 1.0\,BPW checkpoint, one zero-feedback activation-spike patch and one deterministic contrastive-attribution heuristic both degraded perplexity and failed to beat simple 10-seed random-search baselines (which largely acted as near-no-op regularizers on perplexity). Crucially, we did \emph{not} run Experiments~E and~F on Dense FP16, so these results do not isolate compression as the sole cause of failure, nor do they test full iterative LLM weight-space programming~\cite{takehi2026sparks}.
 
 \paragraph{Limitations.}
-This study evaluates a single 0.5B architecture (\texttt{Qwen2.5-0.5B}), a single QAT seed per bitrate, and moderate QAT token budgets (4.1M tokens). Establishing broader generality will require multiple independent QAT seeds, a second transformer architecture, and document-clustered bootstrap resampling.
+This report is limited to one 0.5B architecture, one QAT seed per bitrate, 4.1M distillation tokens (leaving baseline PPL at 93--219 and \texttt{Rep3} at 0.60), chunk-level rather than document-clustered bootstrapping, and 12 unseen prompts without CIs. Future work should run Experiments~E and~F on Dense FP16, test an iterative multi-proposal WSP agent, train $\ge 3$ QAT seeds across a second architecture, and evaluate \texttt{Rep3} on 200+ prompts with no-op equivalence tests.
 
 \section{Conclusion}
 
-We presented a from-scratch LittleBit-2 compression and teacher-distillation pipeline alongside eight controlled, reproducible audits of gradient-free weight-space edits. While we observed preliminary evidence of compression-dependent sensitivity to attention-temperature scaling, both zero-feedback activation-spike selection and contrastive logit-attribution subspace ablation underperformed 10-seed random-search baselines on locked held-out evaluations. All code, unit tests, SHA-256 declarative patches, and audit JSONs are publicly available at \url{https://github.com/darkmoon564/Tinybit}.
+We built a reproducible LittleBit-2 compression, teacher-distillation, and declarative weight-space audit pipeline, and documented controlled negative results showing that static activation-spike selection and contrastive latent ablation degrade heavily compressed checkpoints relative to no-op and 10-seed random-search controls. Code, patches, and audit JSONs are available at \url{https://github.com/darkmoon564/Tinybit}.
 
 \bibliographystyle{plain}
 \bibliography{references}

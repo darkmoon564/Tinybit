@@ -126,9 +126,9 @@ def make_fig2():
     ax1.annotate(
         "Contrastive\n(+0.49, 0.608)",
         xy=(0.608, 0.494),
-        xytext=(0.585, 0.33),
+        xytext=(0.558, 0.33),
         arrowprops={"arrowstyle": "->", "color": "#c0392b", "lw": 0.9},
-        fontsize=7.3,
+        fontsize=7.2,
         color="#922b21",
         fontweight="bold",
     )

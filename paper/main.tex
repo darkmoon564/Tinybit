@@ -3,6 +3,7 @@
 \usepackage[margin=0.8in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{graphicx}
 \usepackage{microtype}
 \usepackage{hyperref}
 \usepackage{xcolor}
@@ -142,6 +143,13 @@ Experiment~D evaluated \texttt{0.5\,BPW (FW-1000)} across early spikes ($K_0, K_
     \item \textbf{Early-spike locator falsified:} On disjoint FineWeb-Edu (\texttt{skip=25,000}), none of the early spikes improved PPL ($K_8$: $+0.12$; $K_1$: $+3.39$). Instead, non-spiky late layer $K_{15}$ was the only layer improving both FineWeb ($-0.18$, 40/64, 95\% CI $[-0.37, -0.02]$) and WikiText-2 ($-2.66$, 49/64), outperforming $K_8$ at identical $\|\Delta W\|_F = 3.52$.
 \end{enumerate}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_compression_sensitivity.pdf}
+\caption{(a)~Relative WikiText-2 $\Delta$PPL of $K_8 \times 0.3$ across Dense FP16, 1.0\,BPW, and 0.5\,BPW checkpoints (with chunks improved out of 64). (b)~Experiment~D disjoint FineWeb-Edu $\Delta$PPL with 95\% paired bootstrap CIs on \texttt{0.5\,BPW (FW-1000)}: non-spiky late layer $K_{15}$ outperforms early spike $K_8$ even at matched perturbation norm ($\|\Delta W\|_F = 3.52$), while \texttt{QK\_comp\_L8} confirms attention-logit invariance.}
+\label{fig:compression}
+\end{figure*}
+
 \begin{table}[t]
 \centering
 \caption{Experiment~D on \texttt{0.5\,BPW (FW-1000)} (16K FineWeb \texttt{skip=25,000} and 16K WT2; baseline FW=218.59, WT2=762.65).}
@@ -188,6 +196,13 @@ Manual \texttt{K15 $\times 0.3$} & 3.90 & $+$0.40 ($<.001$) & $+$2.43 ($<.001$) 
 
 \paragraph{Experiment F (Contrastive Latent-Subspace Heuristic vs.\ Random Search).}
 Experiment~F tested a \emph{deterministic algorithmic heuristic} (not an autonomous LLM): scoring all $\sim$15,000 residual-writing latents (\texttt{mlp.down\_proj}, \texttt{self\_attn.o\_proj}) via 6 calibration forward passes of contrastive loop-versus-non-loop logit attribution, then evaluating 5 candidate patches (\texttt{ablate\_latent\_indices}) on the 16-chunk calibration set + 6 calibration prompts. We compared this against 5-trial \texttt{Random\_Subspace} (matched $K$, factor, and $\|\Delta W\|_F$) and 5-trial \texttt{Random\_Layer} on 12 completely unseen prompts plus locked 16K FineWeb/WT2. Despite using \emph{more} compute (6 attribution passes + 5 candidate evaluations vs.\ 5 evaluations), concentrated contrastive ablation ($K=40$, 37/40 latents in \texttt{L16.o\_proj} and \texttt{L23.down\_proj}) lost on \emph{every} locked metric to both random baselines (Table~\ref{tab:expf}). \texttt{Random\_Layer\_Best5} (\texttt{L6.mlp.down\_proj} $\times 0.85$) reduced unseen 3-gram repetition by 13.0\% ($0.600 \rightarrow 0.522$) while slightly improving both FineWeb ($-0.04$) and WikiText-2 ($-0.15$) PPL.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_multiseed_random_vs_targeted.pdf}
+\caption{Experiments~F \& G on \texttt{1.0\,BPW (FW-1000)} across 10 independent random-search seeds ($\approx 107$\,s/seed on T4). (a)~Locked FineWeb $\Delta$PPL vs.\ unseen 12-prompt 3-gram repetition (\texttt{Rep3}): Contrastive Subspace (\texttt{X}) sits strictly dominated in the upper-right, while 10/10 random seeds beat it on both FineWeb and WikiText-2 PPL. (b)~10-seed \texttt{Rep3} distributions showing 9/10 \texttt{RandSubspace} seeds and 8/10 \texttt{RandLayer} seeds outperforming both Baseline and Contrastive Subspace.}
+\label{fig:multiseed}
+\end{figure*}
 
 \begin{table}[t]
 \centering

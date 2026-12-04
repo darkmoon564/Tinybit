@@ -42,6 +42,7 @@ from tinybit import (
     profile_activations,
     repetition_score,
 )
+from tinybit.hessian_repair import convert_model_hessian_littlebit2
 
 STUDENT_ID = "Qwen/Qwen2.5-0.5B"
 TEACHER_ID = "Qwen/Qwen2.5-3B"
@@ -55,6 +56,9 @@ def parse_args():
     p.add_argument("--steps", type=int, default=1000, help="Number of QAT optimizer steps")
     p.add_argument("--lr-latent", type=float, default=2e-4, help="Learning rate for latent shadow weights")
     p.add_argument("--lr-scale", type=float, default=1e-3, help="Learning rate for FP16 scales (h, g, l)")
+    p.add_argument("--hessian", action="store_true", help="Use Hessian-LittleBit-2 + ARB-X initialization before QAT")
+    p.add_argument("--cal-chunks", type=int, default=32, help="Calibration chunks for Hessian whitening")
+    p.add_argument("--arb-iters", type=int, default=5, help="ARB-X alternating refinement iterations")
     return p.parse_args()
 
 
@@ -170,8 +174,9 @@ def main():
     args = parse_args()
     target_bpw = args.bpw
     max_steps = args.steps
-    save_path = Path(f"qwen2.5-0.5b-littlebit2-{target_bpw}bpw-fineweb-{max_steps}steps.pt")
-    report_path = Path(f"fineweb_{target_bpw}bpw_{max_steps}steps_report.json")
+    tag = "hessian-lb2-arbx" if args.hessian else "littlebit2"
+    save_path = Path(f"qwen2.5-0.5b-{tag}-{target_bpw}bpw-fineweb-{max_steps}steps.pt")
+    report_path = Path(f"fineweb_{tag}_{target_bpw}bpw_{max_steps}steps_report.json")
 
     n_gpus = torch.cuda.device_count()
     student_dev = torch.device("cuda:0" if n_gpus >= 1 else "cpu")
@@ -195,12 +200,30 @@ def main():
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    # 1. Load & compress student with LittleBit-2 (Dual-SVID + Joint-ITQ)
+    # 1. Load & compress student with LittleBit-2 (or Hessian-LittleBit-2 + ARB-X)
     t0 = time.time()
     student = AutoModelForCausalLM.from_pretrained(STUDENT_ID, dtype=compute_dtype).to(student_dev)
-    rep = convert_model_to_littlebit(
-        student, target_bpw=target_bpw, use_itq=True, itq_iters=ITQ_ITERS
-    )
+    if args.hessian:
+        cal_chunks = build_disjoint_fineweb_64(tokenizer, skip_docs=0)[: args.cal_chunks]
+        rep = convert_model_hessian_littlebit2(
+            student,
+            cal_chunks=cal_chunks,
+            target_bpw=target_bpw,
+            use_itq=True,
+            itq_iters=ITQ_ITERS,
+            arb_iters=args.arb_iters,
+            flip_u_signs=True,
+            batch_size=4,
+            verbose=True,
+        )
+        # Use smooth_beta=1.5 so +/-1 initialized shadow latents retain healthy SmoothSign gradients
+        for mod in student.modules():
+            if isinstance(mod, LittleBitLinear):
+                mod.smooth_beta = 1.5
+    else:
+        rep = convert_model_to_littlebit(
+            student, target_bpw=target_bpw, use_itq=True, itq_iters=ITQ_ITERS
+        )
     print(rep.summary(), flush=True)
     print(f"Compression finished in {time.time() - t0:.1f}s\n", flush=True)
 

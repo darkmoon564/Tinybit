@@ -219,6 +219,37 @@ class TestLittleBit2(unittest.TestCase):
         flip_packed_bits(fresh, target_layer, factor="u", coords=[(0, 0)])
         self.assertGreater(repetition_score([1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4], ngram=4), 0.5)
 
+    def test_hessian_littlebit2_arbx_beats_vanilla_on_output_error(self):
+        from tinybit.hessian_repair import hessian_littlebit2_init
+
+        torch.manual_seed(123)
+        d_out, d_in, r = 64, 64, 12
+        # Correlated / anisotropic input activations (like real transformer hidden states!)
+        basis = torch.randn(d_in, 16)
+        X = torch.randn(256, 16) @ basis.T + 0.05 * torch.randn(256, d_in)
+        H = (X.T @ X) / X.shape[0]
+        W = torch.randn(d_out, d_in)
+
+        # Vanilla LittleBit-2 (ignores X covariance)
+        lin = nn.Linear(d_in, d_out, bias=False)
+        lin.weight.data.copy_(W)
+        lb_van = LittleBitLinear.from_linear(lin, rank=r, use_itq=True, itq_iters=20)
+        w_van = lb_van.reconstruct_weight()
+        err_van = ((X @ W.T) - (X @ w_van.T)).norm() / (X @ W.T).norm()
+
+        # Hessian-LittleBit-2 + ARB-X (Cholesky whitening + Joint-ITQ + bit-flipping)
+        u_s, v_s, h_v, g_v, l_v, _, _ = hessian_littlebit2_init(
+            W, H, rank=r, use_itq=True, itq_iters=20, arb_iters=4, flip_u_signs=True
+        )
+        w_hes = (u_s * h_v.unsqueeze(1) * l_v.unsqueeze(0)) @ (v_s * g_v.unsqueeze(1)).T
+        err_hes = ((X @ W.T) - (X @ w_hes.T)).norm() / (X @ W.T).norm()
+
+        self.assertLess(
+            err_hes.item(),
+            err_van.item(),
+            f"Expected Hessian-LB2+ARB-X output err {err_hes:.4f} < Vanilla LB2 {err_van:.4f}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

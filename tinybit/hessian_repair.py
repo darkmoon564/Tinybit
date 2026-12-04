@@ -163,10 +163,18 @@ def hessian_littlebit2_init(
             new_bias = new_bias + (diff @ mx)
         new_bias = new_bias.to(orig_dtype)
 
-    # Store final signs cleanly in u_lat / v_lat (so binarize() yields exact u_sign / v_sign)
+    # Preserve exact ARB-X binary signs while restoring continuous shadow magnitudes
+    # (normalized to ~0.05 mean-abs) so SmoothSign can freely flip signs during QAT!
+    u_mag = u_lat.abs()
+    u_mag = (u_mag / u_mag.mean().clamp(min=1e-6)) * 0.05
+    v_mag = v_lat.abs()
+    v_mag = (v_mag / v_mag.mean().clamp(min=1e-6)) * 0.05
+    u_shadow = u_sign * u_mag.clamp(min=1e-4)
+    v_shadow = v_sign * v_mag.clamp(min=1e-4)
+
     return (
-        u_sign.to(orig_dtype),
-        v_sign.to(orig_dtype),
+        u_shadow.to(orig_dtype),
+        v_shadow.to(orig_dtype),
         h.to(orig_dtype),
         g.to(orig_dtype),
         l.to(orig_dtype),

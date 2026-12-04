@@ -216,10 +216,6 @@ def main():
             batch_size=4,
             verbose=True,
         )
-        # Use smooth_beta=1.5 so +/-1 initialized shadow latents retain healthy SmoothSign gradients
-        for mod in student.modules():
-            if isinstance(mod, LittleBitLinear):
-                mod.smooth_beta = 1.5
     else:
         rep = convert_model_to_littlebit(
             student, target_bpw=target_bpw, use_itq=True, itq_iters=ITQ_ITERS

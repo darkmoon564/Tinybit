@@ -238,9 +238,11 @@ class TestLittleBit2(unittest.TestCase):
         err_van = ((X @ W.T) - (X @ w_van.T)).norm() / (X @ W.T).norm()
 
         # Hessian-LittleBit-2 + ARB-X (Cholesky whitening + Joint-ITQ + bit-flipping)
-        u_s, v_s, h_v, g_v, l_v, _, _ = hessian_littlebit2_init(
+        u_sh, v_sh, h_v, g_v, l_v, _, _ = hessian_littlebit2_init(
             W, H, rank=r, use_itq=True, itq_iters=20, arb_iters=4, flip_u_signs=True
         )
+        u_s = torch.where(u_sh >= 0, torch.ones_like(u_sh), -torch.ones_like(u_sh))
+        v_s = torch.where(v_sh >= 0, torch.ones_like(v_sh), -torch.ones_like(v_sh))
         w_hes = (u_s * h_v.unsqueeze(1) * l_v.unsqueeze(0)) @ (v_s * g_v.unsqueeze(1)).T
         err_hes = ((X @ W.T) - (X @ w_hes.T)).norm() / (X @ W.T).norm()
 
